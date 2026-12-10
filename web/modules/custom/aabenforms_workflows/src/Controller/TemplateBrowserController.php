@@ -2,6 +2,7 @@
 
 namespace Drupal\aabenforms_workflows\Controller;
 
+use Drupal\Component\Utility\Html;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Link;
 use Drupal\Core\Url;
@@ -166,8 +167,8 @@ class TemplateBrowserController extends ControllerBase {
         ['attributes' => ['class' => ['button', 'button--primary', 'button--small']]]
       );
 
-      $category_badge = '<span class="badge badge--' . $template['category'] . '">' .
-        ucfirst(str_replace('_', ' ', $template['category'])) .
+      $category_badge = '<span class="badge badge--' . Html::getClass($template['category']) . '">' .
+        Html::escape(ucfirst(str_replace('_', ' ', $template['category']))) .
         '</span>';
 
       // Render the node-graph straight from the template's ECA flow (every

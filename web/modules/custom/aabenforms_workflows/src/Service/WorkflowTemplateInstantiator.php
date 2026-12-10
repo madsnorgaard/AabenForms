@@ -914,14 +914,17 @@ class WorkflowTemplateInstantiator {
     try {
       // Delete template instance config.
       $config = $this->configFactory->getEditable('aabenforms_workflows.template_instance.' . $workflow_id);
-      if (!$config->isNew()) {
+      $is_wizard_instance = !$config->isNew();
+      if ($is_wizard_instance) {
         $config->delete();
       }
 
       // Delete the ECA flow through the entity API so entity hooks fire and
       // ECA can tear down what it registered for the flow. Deleting the raw
       // config removed the data without ever telling the entity system.
-      $eca = $this->entityTypeManager->getStorage('eca')->load($workflow_id);
+      // Only flows the wizard created: this is reachable with a bare flow id,
+      // and the shipped flows carry the MitID gate for their forms.
+      $eca = $is_wizard_instance ? $this->entityTypeManager->getStorage('eca')->load($workflow_id) : NULL;
       if ($eca !== NULL) {
         $eca->delete();
       }

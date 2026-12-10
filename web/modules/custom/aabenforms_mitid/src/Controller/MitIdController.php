@@ -209,6 +209,13 @@ class MitIdController extends ControllerBase {
       return '/';
     }
 
+    // Browsers also drop tabs and newlines inside a URL, so "/<TAB>/evil.com"
+    // passes the "//" check below and still ends up protocol-relative.
+    if (preg_match('/[\x00-\x20\x7f]/', $returnUrl)) {
+      $this->getLogger('aabenforms_mitid')->warning('Rejected return_url with control characters.');
+      return '/';
+    }
+
     // Strip any external URLs - only allow internal paths or trusted frontend origins.
     if (preg_match('#^https?://#i', $returnUrl)) {
       $currentHost = $request->getSchemeAndHttpHost();
