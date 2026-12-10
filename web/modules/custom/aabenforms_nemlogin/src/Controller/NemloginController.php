@@ -257,6 +257,11 @@ class NemloginController extends ControllerBase {
     if (str_contains($returnUrl, '\\')) {
       return '/';
     }
+    // They also drop tabs and newlines, which turns "/<TAB>/evil.com" into
+    // a protocol-relative URL after the "//" check below has passed.
+    if (preg_match('/[\x00-\x20\x7f]/', $returnUrl)) {
+      return '/';
+    }
     if (preg_match('#^https?://#i', $returnUrl)) {
       $currentHost = $request->getSchemeAndHttpHost();
       $host = parse_url($returnUrl, PHP_URL_SCHEME) . '://' . parse_url($returnUrl, PHP_URL_HOST);

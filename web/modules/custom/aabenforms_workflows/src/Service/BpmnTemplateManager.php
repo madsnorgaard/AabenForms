@@ -141,7 +141,7 @@ class BpmnTemplateManager {
 
       $previous = libxml_use_internal_errors(TRUE);
       libxml_clear_errors();
-      $xml = simplexml_load_file($file, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOENT);
+      $xml = simplexml_load_file($file, 'SimpleXMLElement', LIBXML_NONET);
       libxml_clear_errors();
       libxml_use_internal_errors($previous);
       return $xml !== FALSE ? $xml : NULL;
@@ -268,7 +268,7 @@ class BpmnTemplateManager {
    */
   protected function parseXmlString(string $xml_string): ?\SimpleXMLElement {
     try {
-      $xml = simplexml_load_string($xml_string, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOENT);
+      $xml = simplexml_load_string($xml_string, 'SimpleXMLElement', LIBXML_NONET);
       return $xml !== FALSE ? $xml : NULL;
     }
     catch (\Exception $e) {
@@ -295,7 +295,7 @@ class BpmnTemplateManager {
     try {
       $previous = libxml_use_internal_errors(TRUE);
       libxml_clear_errors();
-      $xml = simplexml_load_file($file_path, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOENT);
+      $xml = simplexml_load_file($file_path, 'SimpleXMLElement', LIBXML_NONET);
       libxml_clear_errors();
       libxml_use_internal_errors($previous);
       if ($xml === FALSE) {
@@ -405,7 +405,7 @@ class BpmnTemplateManager {
     try {
       $previous = libxml_use_internal_errors(TRUE);
       libxml_clear_errors();
-      $xml = simplexml_load_file($file, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOENT);
+      $xml = simplexml_load_file($file, 'SimpleXMLElement', LIBXML_NONET);
       libxml_clear_errors();
       libxml_use_internal_errors($previous);
       if ($xml === FALSE) {
