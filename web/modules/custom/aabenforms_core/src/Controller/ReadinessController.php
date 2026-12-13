@@ -81,8 +81,16 @@ class ReadinessController extends ControllerBase {
     ],
     ['ESDH connectors', '-', 'stub', 'Live HTTP transports for SBSYS/GetOrganized/WorkZone/Acadre (framework is real)'],
     ['eIndkomst income', '-', 'stub', 'No real integration - income is demo-synthesised'],
-    ['Adressevælger picker', '-', 'mock', 'Protocol-correct REST proxy; needs only a real API URL + token'],
-    ['Datafordeler validation', '-', 'stub', 'Authoritative BBR/Matriklen/DAR address validation (#80)'],
+    [
+      'Adressevælger (DAR)', '-', 'live-capable',
+      'Autocomplete proxy plus server-side verification: a submitted address id is looked up in DAR and the '
+      . 'register\'s values are stored (#80). Runs on the shared public token until KDS user management launches',
+    ],
+    [
+      'Datafordeler property data', 'GraphQL', 'mock',
+      'DAR -> Matriklen -> BBR chain over flexible/v1 is built (#80) but has never run against the live service: '
+      . 'needs an API key, then a check of the queries against the schema. Demo data until then',
+    ],
     [
       'Beskedfordeler receipts', 'SF1461/62', 'mock',
       'Submodule built: SF1461 delivery status + SF1462 case-completed events (#78); needs live subscription + certs',

@@ -2,6 +2,7 @@
 
 namespace Drupal\aabenforms_webform\Plugin\WebformElement;
 
+use Drupal\aabenforms_core\Address\AddressRegisterUnavailableException;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
 use Drupal\webform\Plugin\WebformElement\WebformCompositeBase;
@@ -131,6 +132,15 @@ class AddressElement extends WebformCompositeBase {
       ],
     ];
 
+    // Set by server-side verification, never trusted from the browser.
+    $elements['husnummer_id'] = [
+      '#type' => 'hidden',
+    ];
+
+    $elements['kommunekode'] = [
+      '#type' => 'hidden',
+    ];
+
     $elements['x_coordinate'] = [
       '#type' => 'hidden',
       '#attributes' => [
@@ -195,6 +205,26 @@ class AddressElement extends WebformCompositeBase {
     // Validate the address id if require_valid_address is enabled.
     if (!empty($element['#require_valid_address']) && empty($value['address_id'])) {
       $form_state->setError($element, t('Please select an address from the autocomplete suggestions.'));
+      return;
+    }
+
+    // The visible fields are filled by JavaScript from the picker, so they
+    // prove nothing. Look the id up and store what the register holds.
+    if (!empty($value['address_id'])) {
+      try {
+        $address = \Drupal::service('aabenforms_core.address_register')->lookup((string) $value['address_id']);
+      }
+      catch (AddressRegisterUnavailableException $e) {
+        if (!empty($element['#require_valid_address'])) {
+          $form_state->setError($element, t('The address could not be verified right now. Please try again shortly.'));
+        }
+        return;
+      }
+      if ($address === NULL) {
+        $form_state->setError($element, t('The address was not found in the Danish address register. Please select it from the suggestions again.'));
+        return;
+      }
+      $form_state->setValueForElement($element, $address->toCompositeValue() + ['search' => $value['search'] ?? '']);
     }
   }
 

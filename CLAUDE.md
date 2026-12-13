@@ -205,8 +205,16 @@ Exact versions are in `composer.lock`; the main ones:
   asynchronously (#155).
 - **ESDH**: `aabenforms_esdh` drivers, demo unless configured. SF1470 transport is #85, further
   connectors #86.
-- **Webform elements**: CPR, CVR and Adressevælger with server-side validation. DAWA server-side
-  validation and Datafordeler are #80.
+- **Webform elements**: CPR, CVR and Adressevælger with server-side validation.
+- **Addresses (DAR)**: `aabenforms_core.address_register` looks a submitted address id up in
+  Adressevælger (DAWA is closed) and `SubmissionAddressVerifier` stores the register's values, in
+  the API submit path and in the Drupal form. The by-id endpoint answers 404 for about one in six
+  valid ids, so the register retries before it reports "unknown"; keep the retries.
+- **Property data (Matriklen, BBR)**: `aabenforms_core.property_lookup` over Datafordeler GraphQL
+  (`flexible/v1`; the REST services close 15 January 2027), used by the
+  `aabenforms_property_lookup` action in the building permit flow. Needs
+  `AABENFORMS_DATAFORDELER_API_KEY`; without it, labelled demo data on demo sites and
+  "unavailable" elsewhere. The queries have not yet run against the live service (#80).
 - **GDPR**: field-level CPR encryption, audit logging, retention and erasure (#91, shipped
   disabled).
 
