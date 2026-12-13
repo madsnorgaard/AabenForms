@@ -888,6 +888,18 @@ if (getenv('AABENFORMS_ADRESSEVAELGER_API_URL')) {
   $settings['aabenforms_adressevaelger_api_url'] = getenv('AABENFORMS_ADRESSEVAELGER_API_URL');
 }
 
+/**
+ * Datafordeler GraphQL (fleksibel opslagslogik) for Matriklen and BBR.
+ *
+ * The API key is created in Datafordeler's self-service. Without it the
+ * property lookup answers with labelled demo data on demo sites and reports
+ * "unavailable" everywhere else.
+ */
+$settings['aabenforms_datafordeler_api_key'] = getenv('AABENFORMS_DATAFORDELER_API_KEY') ?: '';
+if (getenv('AABENFORMS_DATAFORDELER_GRAPHQL_URL')) {
+  $settings['aabenforms_datafordeler_graphql_url'] = getenv('AABENFORMS_DATAFORDELER_GRAPHQL_URL');
+}
+
 // Automatically generated include for settings managed by ddev.
 if (getenv('IS_DDEV_PROJECT') == 'true' && file_exists(__DIR__ . '/settings.ddev.php')) {
   include __DIR__ . '/settings.ddev.php';

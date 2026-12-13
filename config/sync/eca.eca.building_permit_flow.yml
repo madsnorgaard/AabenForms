@@ -69,6 +69,16 @@ actions:
       use_cache: true
     successors:
       -
+        id: property_lookup
+        condition: ''
+  property_lookup:
+    label: 'Property lookup (DAR, Matriklen, BBR)'
+    plugin: aabenforms_property_lookup
+    configuration:
+      address_field: property_address
+      result_token: property_data
+    successors:
+      -
         id: log_received
         condition: ''
   log_received:

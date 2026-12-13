@@ -182,6 +182,22 @@ services:
       - '@aabenforms_core.address_register'
       - '@logger.factory'
 
+  # Datafordeler GraphQL (fleksibel opslagslogik) and the DAR -> Matriklen ->
+  # BBR property chain (#80).
+  aabenforms_core.datafordeler_client:
+    class: Drupal\aabenforms_core\Property\DatafordelerClient
+    arguments: ['@http_client', '@datetime.time']
+
+  aabenforms_core.property_lookup:
+    class: Drupal\aabenforms_core\Property\DatafordelerPropertyLookup
+    arguments:
+      - '@aabenforms_core.datafordeler_client'
+      - '@aabenforms_core.demo_environment'
+      - '@logger.factory'
+
+  Drupal\aabenforms_core\Property\PropertyLookupInterface:
+    alias: aabenforms_core.property_lookup
+
   # Where demo commands may run: DDEV, or AABENFORMS_DEMO_SITE=1.
   aabenforms_core.demo_environment:
     class: Drupal\aabenforms_core\Demo\DemoEnvironment
