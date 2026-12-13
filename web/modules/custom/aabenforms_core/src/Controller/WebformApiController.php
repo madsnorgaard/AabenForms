@@ -2,6 +2,7 @@
 
 namespace Drupal\aabenforms_core\Controller;
 
+use Drupal\aabenforms_core\Address\SubmissionAddressVerifier;
 use Drupal\aabenforms_core\Exception\SubmissionIntegrityException;
 use Drupal\aabenforms_core\Identity\SubmissionIdentityBinder;
 use Drupal\aabenforms_core\Service\TraceStore;
@@ -45,6 +46,11 @@ class WebformApiController extends ControllerBase {
   protected WebformStructure $structure;
 
   /**
+   * Checks submitted addresses against the address register.
+   */
+  protected SubmissionAddressVerifier $addressVerifier;
+
+  /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
@@ -53,6 +59,7 @@ class WebformApiController extends ControllerBase {
     $instance->traceStore = $container->get('aabenforms_core.trace_store');
     $instance->identityBinder = $container->get('aabenforms_core.submission_identity_binder');
     $instance->structure = $container->get('aabenforms_core.webform_structure');
+    $instance->addressVerifier = $container->get('aabenforms_core.submission_address_verifier');
     return $instance;
   }
 
@@ -324,6 +331,24 @@ class WebformApiController extends ControllerBase {
     if ($violation = $this->validateDeclaration($webform, $submission_data)) {
       return $violation;
     }
+
+    // An address is a claim until the register confirms it: the stored
+    // street, postcode and city come from the register, keyed by the DAR id.
+    $addresses = $this->addressVerifier->verify($webform->getElementsDecodedAndFlattened(), $submission_data);
+    if ($addresses->errors) {
+      return new JsonResponse([
+        'error' => 'Validation failed',
+        'field' => array_key_first($addresses->errors),
+        'errors' => $addresses->errors,
+      ], 422);
+    }
+    if ($addresses->unavailable) {
+      return new JsonResponse([
+        'error' => 'Address service unavailable',
+        'message' => 'Vi kan ikke bekræfte adressen lige nu. Prøv igen om lidt.',
+      ], 503);
+    }
+    $submission_data = $addresses->data;
 
     // The SPA POSTs from a different origin than the backend cookie domain, so
     // the MitID session cookie is not shared. The unguessable workflow_id the

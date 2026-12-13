@@ -174,10 +174,20 @@ class PdfService {
     $texts = [
       'parking_permit' => 'PARKING PERMIT - Vehicle: ' . ($data['vehicle_registration'] ?? 'UNKNOWN') . ' - Valid until: ' . ($data['valid_until'] ?? 'N/A'),
       'marriage_certificate' => 'MARRIAGE CERTIFICATE - Couple: ' . ($data['partner1_name'] ?? 'N/A') . ' & ' . ($data['partner2_name'] ?? 'N/A') . ' - Date: ' . ($data['ceremony_date'] ?? 'N/A'),
-      'building_permit' => 'BUILDING PERMIT - Address: ' . ($data['property_address'] ?? 'N/A') . ' - Type: ' . ($data['construction_type'] ?? 'N/A'),
+      'building_permit' => 'BUILDING PERMIT - Address: ' . $this->addressLine($data['property_address'] ?? NULL) . ' - Type: ' . ($data['construction_type'] ?? 'N/A'),
     ];
 
     return $texts[$template] ?? 'DOCUMENT - Template: ' . $template;
+  }
+
+  /**
+   * Renders an address held as free text or as an 'address' composite.
+   */
+  protected function addressLine(mixed $address): string {
+    if (is_array($address)) {
+      $address = trim(($address['street'] ?? '') . ', ' . trim(($address['postal_code'] ?? '') . ' ' . ($address['city'] ?? '')), ', ');
+    }
+    return is_string($address) && $address !== '' ? $address : 'N/A';
   }
 
   /**

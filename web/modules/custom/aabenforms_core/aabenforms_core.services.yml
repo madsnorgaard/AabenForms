@@ -165,6 +165,23 @@ services:
     tags:
       - { name: event_subscriber }
 
+  # Authoritative DAR address lookups (#80). Adressevaelger serves DAR and is
+  # already the autocomplete backend.
+  aabenforms_core.address_register:
+    class: Drupal\aabenforms_core\Address\AdressevaelgerRegister
+    arguments: ['@http_client']
+
+  Drupal\aabenforms_core\Address\AddressRegisterInterface:
+    alias: aabenforms_core.address_register
+
+  # Replaces submitted address parts with the register's values, for both the
+  # API submit path and the Drupal form.
+  aabenforms_core.submission_address_verifier:
+    class: Drupal\aabenforms_core\Address\SubmissionAddressVerifier
+    arguments:
+      - '@aabenforms_core.address_register'
+      - '@logger.factory'
+
   # Where demo commands may run: DDEV, or AABENFORMS_DEMO_SITE=1.
   aabenforms_core.demo_environment:
     class: Drupal\aabenforms_core\Demo\DemoEnvironment
