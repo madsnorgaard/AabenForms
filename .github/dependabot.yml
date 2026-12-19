@@ -6,6 +6,10 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
+    groups:
+      drupal-core:
+        patterns:
+          - "drupal/core*"
     ignore:
       # Drupal core majors: 11 -> 12 (#313) is a planned upgrade of every core package
       # together, not a single-package bump.
