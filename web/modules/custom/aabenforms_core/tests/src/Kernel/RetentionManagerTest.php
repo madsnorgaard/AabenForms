@@ -8,6 +8,7 @@ use Drupal\aabenforms_core\Retention\ErasureService;
 use Drupal\aabenforms_core\Retention\RetentionManager;
 use Drupal\aabenforms_core\Retention\RetentionVerdict;
 use Drupal\Core\Database\Connection;
+use Drupal\Core\Database\Statement\FetchAs;
 use Drupal\Core\Serialization\Yaml;
 use Drupal\encrypt\Entity\EncryptionProfile;
 use Drupal\key\Entity\Key;
@@ -321,7 +322,7 @@ class RetentionManagerTest extends KernelTestBase {
     $this->assertSame(1, $report['digital_post_aged']);
     $rows = $this->database()->select('aabenforms_digital_post_log', 'l')
       ->fields('l', ['transaction_id', 'payload', 'subject', 'status'])
-      ->execute()->fetchAllAssoc('transaction_id', \PDO::FETCH_ASSOC);
+      ->execute()->fetchAllAssoc('transaction_id', FetchAs::Associative);
     $this->assertSame(RetentionManager::REDACTED_PAYLOAD, $rows['tx-old']['payload']);
     $this->assertSame('success', $rows['tx-old']['status'], 'The delivery status survives');
     $this->assertStringContainsString(self::CPR, $rows['tx-new']['payload']);
@@ -510,14 +511,14 @@ class RetentionManagerTest extends KernelTestBase {
   protected function auditRows(string $action): array {
     return $this->database()->select('aabenforms_audit_log', 'a')->fields('a')
       ->condition('action', $action)->orderBy('id')
-      ->execute()->fetchAll(\PDO::FETCH_ASSOC);
+      ->execute()->fetchAll(FetchAs::Associative);
   }
 
   /**
    * Asserts no audit row carries the CPR, formatted or not, or the name.
    */
   protected function assertNoCprInAudit(): void {
-    foreach ($this->database()->select('aabenforms_audit_log', 'a')->fields('a')->execute()->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+    foreach ($this->database()->select('aabenforms_audit_log', 'a')->fields('a')->execute()->fetchAll(FetchAs::Associative) as $row) {
       $flat = implode('|', array_map('strval', $row));
       $this->assertStringNotContainsString(self::CPR, $flat);
       $this->assertStringNotContainsString('240348-2210', $flat);

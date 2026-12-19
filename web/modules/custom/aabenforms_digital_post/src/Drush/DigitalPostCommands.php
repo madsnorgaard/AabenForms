@@ -10,6 +10,7 @@ use Drupal\aabenforms_digital_post\DigitalPost\Sender;
 use Drupal\aabenforms_digital_post\Service\DigitalPostSender;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Database\Connection;
+use Drupal\Core\Database\Statement\FetchAs;
 use Drush\Commands\DrushCommands;
 
 /**
@@ -114,7 +115,7 @@ final class DigitalPostCommands extends DrushCommands {
       ->orderBy('id', 'DESC')
       ->range(0, (int) $options['count'])
       ->execute()
-      ->fetchAll(\PDO::FETCH_ASSOC);
+      ->fetchAll(FetchAs::Associative);
     foreach (array_reverse($rows) as $r) {
       $this->output()->writeln(sprintf(
         '%s  #%d  %s/%s  %s -> %s "%s"  tx=%s',

@@ -8,6 +8,7 @@ use Drupal\aabenforms_digital_post\DigitalPost\DigitalPost;
 use Drupal\aabenforms_digital_post\DigitalPost\Recipient;
 use Drupal\aabenforms_digital_post\DigitalPost\Result;
 use Drupal\aabenforms_digital_post\DigitalPost\Sender;
+use Drupal\Core\Database\Statement\FetchAs;
 use Drupal\KernelTests\KernelTestBase;
 
 /**
@@ -54,7 +55,7 @@ class PhysicalPostTransportTest extends KernelTestBase {
   private function rows(): array {
     return $this->container->get('database')->select('aabenforms_digital_post_log', 'l')
       ->fields('l', ['transaction_id', 'channel', 'status', 'mode', 'reason_code'])
-      ->execute()->fetchAll(\PDO::FETCH_ASSOC);
+      ->execute()->fetchAll(FetchAs::Associative);
   }
 
   /**

@@ -4,6 +4,7 @@ namespace Drupal\aabenforms_core\Service;
 
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Database\Connection;
+use Drupal\Core\Database\Statement\FetchAs;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Component\Datetime\TimeInterface;
@@ -237,7 +238,7 @@ class AuditLogger {
       $query->condition($field, $value);
     }
 
-    return $query->execute()->fetchAll(\PDO::FETCH_ASSOC);
+    return $query->execute()->fetchAll(FetchAs::Associative);
   }
 
   /**

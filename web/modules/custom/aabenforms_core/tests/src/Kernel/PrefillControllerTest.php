@@ -7,6 +7,7 @@ namespace Drupal\Tests\aabenforms_core\Kernel;
 use Drupal\aabenforms_case\Service\CaseLookup;
 use Drupal\aabenforms_core\Controller\PrefillController;
 use Drupal\aabenforms_core\Prefill\LegalBasis;
+use Drupal\Core\Database\Statement\FetchAs;
 use Drupal\Core\Serialization\Yaml;
 use Drupal\Core\Session\UserSession;
 use Drupal\KernelTests\KernelTestBase;
@@ -161,7 +162,7 @@ class PrefillControllerTest extends KernelTestBase {
       ->condition('purpose', $webform_id)
       ->condition('action', 'prefill_%', 'LIKE')
       ->execute()
-      ->fetchAll(\PDO::FETCH_ASSOC);
+      ->fetchAll(FetchAs::Associative);
     $byAction = [];
     foreach ($rows as $row) {
       $byAction[$row['action']] = $row;

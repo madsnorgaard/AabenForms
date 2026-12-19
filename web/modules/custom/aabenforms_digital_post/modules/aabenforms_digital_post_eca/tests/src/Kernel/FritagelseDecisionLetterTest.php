@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\aabenforms_digital_post_eca\Kernel;
 
 use Drupal\aabenforms_case\Entity\AabenformsCase;
+use Drupal\Core\Database\Statement\FetchAs;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\webform\Entity\Webform;
 use Drupal\webform\Entity\WebformSubmission;
@@ -244,7 +245,7 @@ class FritagelseDecisionLetterTest extends KernelTestBase {
     return $this->container->get('database')->select('aabenforms_digital_post_log', 'l')
       ->fields('l', ['transaction_id', 'mode', 'channel', 'status'])
       ->orderBy('id')
-      ->execute()->fetchAll(\PDO::FETCH_ASSOC);
+      ->execute()->fetchAll(FetchAs::Associative);
   }
 
   /**

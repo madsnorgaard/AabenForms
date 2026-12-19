@@ -9,6 +9,7 @@ use Drupal\aabenforms_mitid\Service\MitIdSessionManager;
 use Drupal\Component\Utility\Xss;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Database\Connection;
+use Drupal\Core\Database\Statement\FetchAs;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -100,7 +101,7 @@ final class SessionInboxController extends ControllerBase {
       ->orderBy('l.created', 'DESC')
       ->range(0, $limit)
       ->execute()
-      ->fetchAll(\PDO::FETCH_ASSOC);
+      ->fetchAll(FetchAs::Associative);
 
     $data = [];
     foreach ($rows as $row) {
