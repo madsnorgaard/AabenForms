@@ -3,7 +3,7 @@
 ## Project Overview
 
 **ÅbenForms** is a headless workflow automation platform for Danish municipalities, built on:
-- **Backend**: Drupal 11.3 (this repository; core is pinned to the 11.3 line on purpose)
+- **Backend**: Drupal 11.4 (this repository; core is pinned to the 11.4 line, minor moves are deliberate)
 - **Frontend**: Nuxt 4 (separate repository)
 - **Deployment**: contabo-infrastructure orchestration (separate repository, deploys to VPS2 on push to `main`)
 
@@ -42,7 +42,7 @@ planned or done. Points that are easy to get wrong:
 
 | Component | Version | Purpose |
 |-----------|---------|---------|
-| Drupal Core | 11.3.x | CMS foundation |
+| Drupal Core | 11.4.x | CMS foundation |
 | PHP | 8.4 | Runtime |
 | MariaDB | (DDEV default) | Database (consistent local to production) |
 | DDEV | Latest | Local development |

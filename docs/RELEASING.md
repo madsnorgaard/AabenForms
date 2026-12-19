@@ -51,7 +51,7 @@ changes the contract between the two, its deploy notes name the minimum frontend
 | Requirement | Version |
 |-------------|---------|
 | PHP | 8.4 |
-| Drupal core | 11.3 line (`drupal/core-recommended ~11.3.14`); 11.4 is not supported yet |
+| Drupal core | 11.4 line (`drupal/core-recommended ~11.4.15`) |
 | Database | MariaDB 11 (production), DDEV default locally |
 | Composer | 2.x |
 

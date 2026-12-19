@@ -7,6 +7,7 @@ namespace Drupal\aabenforms_workflows\Service;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Database\Connection;
+use Drupal\Core\Database\Statement\FetchAs;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -184,7 +185,7 @@ class ElectionService {
       ->fields('b', ['choice_index'])
       ->condition('election_id', $id)
       ->execute()
-      ->fetchAll(\PDO::FETCH_COLUMN);
+      ->fetchAll(FetchAs::Column);
     $totals = array_count_values(array_map('intval', $counts));
     $total = max(1, array_sum($totals));
     $rows = [];
@@ -222,7 +223,7 @@ class ElectionService {
       ->orderBy('created', 'DESC')
       ->range(0, $limit)
       ->execute()
-      ->fetchAll(\PDO::FETCH_ASSOC);
+      ->fetchAll(FetchAs::Associative);
   }
 
   /**
