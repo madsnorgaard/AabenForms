@@ -28,6 +28,9 @@ commands, config the deploy does not import).
 - [SECURITY] Digital Post letters never contain CPR (#261).
 - [SECURITY] Drupal core 11.3.16 and then 11.3.17, ECA 3.1.4, webform 6.3.1, externalauth
   2.0.13 and symfony/cache 7.4.14 (#190, #228).
+- [SECURITY] Drupal core 11.4.15 (SA-CORE-2026-020, fixed only on the 11.4 line), Symfony
+  7.4.27, Guzzle 7.19.1 and composer/installers 2.4.0. Core moves from the 11.3 to the 11.4
+  line; the deploy runs `drush updb` (#315).
 - [SECURITY] Casework lifecycle and identity/CPR handling fail closed (#162).
 
 ### Added

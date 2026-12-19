@@ -35,7 +35,7 @@ This guide provides comprehensive instructions for deploying the ÅbenForms head
 | **CPU** | 2 cores | 4 cores | 8 cores for high-traffic municipalities |
 | **RAM** | 4 GB | 8 GB | 16 GB for 10,000+ daily users |
 | **Storage** | 20 GB SSD | 50 GB SSD | 100 GB for long-term data retention |
-| **PHP** | 8.4 | 8.4 | Required for Drupal 11.3 |
+| **PHP** | 8.4 | 8.4 | Required for Drupal 11.4 |
 | **Database** | MariaDB 10.11 | MariaDB 10.11 | Consistent with DDEV local environment |
 | **Web Server** | Nginx 1.24+ | Nginx 1.24+ | Apache 2.4+ also supported |
 | **SSL/TLS** | TLS 1.2 | TLS 1.3 | Required for HTTPS |
