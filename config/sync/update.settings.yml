@@ -9,5 +9,5 @@ fetch:
   timeout: 30
 notification:
   emails:
-    - admin@aabenforms.dk
+    - mads@madsnorgaard.net
   threshold: all
