@@ -33,6 +33,7 @@ services:
       - internal
 
   drupal:
+    mem_limit: 2g
     container_name: aabenforms_drupal
     env_file:
     - .env
@@ -81,7 +82,7 @@ services:
       - aabenforms_redis
 
   aabenforms_redis:
-    image: library/redis:latest
+    image: library/redis:8
     container_name: aabenforms_redis
     volumes:
       - ./data/redis:/data
@@ -132,6 +133,7 @@ services:
       - internal
 
   keycloak:
+    mem_limit: 2g
     image: quay.io/keycloak/keycloak:26.8
     container_name: aabenforms_keycloak
     restart: always
