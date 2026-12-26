@@ -10,6 +10,12 @@ networks:
 services:
   aabenforms_db:
     image: mariadb:11
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     container_name: aabenforms_db
     env_file:
     - .env
