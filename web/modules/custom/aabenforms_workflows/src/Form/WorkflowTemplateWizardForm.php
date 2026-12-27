@@ -790,6 +790,14 @@ class WorkflowTemplateWizardForm extends FormBase {
   public function nextStep(array &$form, FormStateInterface $form_state): void {
     $step = $form_state->get('step');
 
+    // The diagram, field mappings and action settings belong to the template
+    // they were made for.
+    $previous = $form_state->get('wizard_data')['template_id'] ?? NULL;
+    if ($step === 1 && $previous !== NULL && $previous !== $form_state->getValue('template_id')) {
+      $form_state->set('wizard_data', []);
+      $form_state->set('bpmn_xml', NULL);
+    }
+
     // Snapshot this step's submitted values so they survive future rebuilds
     // when the elements are no longer in the form tree.
     $this->captureWizardData($form_state);
