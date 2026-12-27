@@ -146,11 +146,14 @@ class MitIdCallbackTest extends KernelTestBase {
     $input = $encode(json_encode(['alg' => 'RS256', 'kid' => 'k1'])) . '.' . $encode(json_encode($claims));
     openssl_sign($input, $signature, $signer ?? $this->key, OPENSSL_ALGO_SHA256);
     $rsa = openssl_pkey_get_details($this->key)['rsa'];
+    $idToken = $input . '.' . $encode($signature);
     $this->provider->append(
-      new HttpResponse(200, [], json_encode(['access_token' => 'access', 'id_token' => $input . '.' . $encode($signature)])),
+      new HttpResponse(200, [], json_encode(['access_token' => 'access', 'id_token' => $idToken])),
       new HttpResponse(200, [], json_encode(['jwks_uri' => self::ISSUER . '/certs'])),
       new HttpResponse(200, [], json_encode([
-        'keys' => [['kty' => 'RSA', 'kid' => 'k1', 'n' => $encode($rsa['n']), 'e' => $encode($rsa['e'])]],
+        'keys' => [
+          ['kty' => 'RSA', 'kid' => 'k1', 'n' => $encode($rsa['n']), 'e' => $encode($rsa['e'])],
+        ],
       ])),
     );
   }
@@ -283,7 +286,7 @@ class MitIdCallbackTest extends KernelTestBase {
   /**
    * A login the citizen cancels at the provider leaves no session.
    */
-  public function testProviderErrorIsNotALogin(): void {
+  public function testCancelledLoginLeavesNoSession(): void {
     $login = $this->startLogin();
     $response = $this->visit('callback', ['error' => 'access_denied', 'state' => $login['state'], 'code' => 'c']);
     $this->assertSame('/', $response->headers->get('Location'));

@@ -357,7 +357,10 @@ class NemloginLoginTest extends KernelTestBase {
     return [
       'issued for another service' => [['audience' => 'https://other.example/saml'], 'Invalid audience'],
       'sent to another address' => [['destination' => 'https://other.example/acs'], 'other.example/acs'],
-      'confirmed for another recipient' => [['recipient' => 'https://other.example/acs'], 'valid SubjectConfirmation was not found'],
+      'confirmed for another recipient' => [
+        ['recipient' => 'https://other.example/acs'],
+        'valid SubjectConfirmation was not found',
+      ],
       'issued by another provider' => [['issuer' => 'https://other-idp.example'], 'Invalid issuer'],
       'expired' => [['from' => -7200, 'until' => -3600], 'expired'],
       'not valid yet' => [['from' => 3600, 'until' => 7200], 'not yet valid'],

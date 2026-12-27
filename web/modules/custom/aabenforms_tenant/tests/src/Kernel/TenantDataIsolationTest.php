@@ -96,7 +96,11 @@ class TenantDataIsolationTest extends KernelTestBase {
     $this->installSchema('webform', ['webform']);
     Webform::create(['id' => 'ansoegning', 'title' => 'Ansøgning'])->save();
     $this->createUser();
-    $worker = $this->createUser(['view any webform submission', 'edit any webform submission', 'delete any webform submission']);
+    $worker = $this->createUser([
+      'view any webform submission',
+      'edit any webform submission',
+      'delete any webform submission',
+    ]);
 
     $submissions = [];
     foreach (['aarhus', 'odense'] as $tenant) {
