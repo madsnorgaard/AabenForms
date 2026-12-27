@@ -201,7 +201,7 @@ jobs:
           # Bump this in lockstep when the team agrees a new floor; never
           # lower it. A drop below threshold fails the job so PRs that
           # delete tests or add untested code can't sneak coverage backwards.
-          THRESHOLD=38
+          THRESHOLD=43
           if [ -z "$COVERAGE" ]; then
             echo "::error::Coverage value is empty - parse_coverage.php may have failed"
             exit 1
