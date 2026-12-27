@@ -116,6 +116,7 @@ class ParentApprovalTest extends KernelTestBase {
         'parent1_status' => ['#type' => 'hidden'],
         'parent2_status' => ['#type' => 'hidden'],
         'parent1_comments' => ['#type' => 'hidden'],
+        'parent2_comments' => ['#type' => 'hidden'],
       ]),
     ])->save();
     $this->submission = $this->createRequest();
@@ -181,13 +182,13 @@ class ParentApprovalTest extends KernelTestBase {
   /**
    * Submits the decision form.
    */
-  protected function decide(string $link, string $action, string $comments = ''): Response {
-    return $this->visit($link, [
+  protected function decide(string $link, ?string $action, string $comments = ''): Response {
+    return $this->visit($link, array_filter([
       'form_id' => 'aabenforms_parent_approval_form',
       'action' => $action,
       'comments' => $comments,
       'op' => 'Submit Decision',
-    ]);
+    ], static fn ($value) => $value !== NULL));
   }
 
   /**
@@ -326,7 +327,16 @@ class ParentApprovalTest extends KernelTestBase {
     $this->decide($link, 'approve');
     $this->assertSame('complete', $this->stored('parent1_status', $sid));
 
+    // Switching it back on also stops a parent who is already logged in.
+    $sid = (int) $this->createRequest(['parent1_cpr' => ''])->id();
+    $link = $this->link(1, $sid);
+    $this->assertSame(302, $this->returnFromMitId($link, ['cpr' => self::FREJA_CPR])->getStatusCode());
+    $this->config('aabenforms_workflows.settings')->set('require_parent_cpr_match', TRUE)->save();
+    $this->assertStringContainsString('Security verification failed', $this->decide($link, 'approve')->getContent());
+    $this->assertSame('pending', $this->stored('parent1_status', $sid));
+
     // The setting never excuses an actual mismatch.
+    $this->config('aabenforms_workflows.settings')->set('require_parent_cpr_match', FALSE)->save();
     $this->assertSame(403, $this->returnFromMitId($this->link(), ['cpr' => self::LARS_CPR])->getStatusCode());
   }
 
@@ -353,6 +363,7 @@ class ParentApprovalTest extends KernelTestBase {
   public function testLoginIsScopedToOneParentAndRequest(): void {
     $other = (int) $this->createRequest()->id();
     $this->returnFromMitId($this->link(), ['cpr' => self::FREJA_CPR]);
+    $this->assertStringContainsString(self::DECISION_FORM, $this->visit($this->link())->getContent());
     foreach ([$this->link(2), $this->link(1, $other)] as $link) {
       $this->assertStringContainsString(self::LOGIN_PAGE, $this->visit($link)->getContent());
     }
@@ -362,33 +373,35 @@ class ParentApprovalTest extends KernelTestBase {
    * A decision is stored for that parent once and cannot be changed.
    */
   #[DataProvider('decisions')]
-  public function testDecisionIsRecordedOnce(string $action, string $status, string $opposite, string $already): void {
-    $link = $this->link();
-    $this->returnFromMitId($link, ['cpr' => self::FREJA_CPR]);
+  public function testDecisionIsRecordedOnce(int $parent, string $cpr, string $action, string $status, string $opposite): void {
+    $link = $this->link($parent);
+    $this->returnFromMitId($link, ['cpr' => $cpr]);
 
     $response = $this->decide($link, $action, 'Min kommentar');
     $this->assertStringEndsWith("/parent-approval/complete/$action", (string) $response->headers->get('Location'));
-    $this->assertSame($status, $this->stored('parent1_status'));
-    $this->assertSame('Min kommentar', $this->stored('parent1_comments'));
-    $this->assertSame('pending', $this->stored('parent2_status'));
-    $approvals = $action === 'approve' ? ['parent1_approved:' . $this->submission->id()] : [];
+    $this->assertSame($status, $this->stored("parent{$parent}_status"));
+    $this->assertSame('Min kommentar', $this->stored("parent{$parent}_comments"));
+    $this->assertSame('pending', $this->stored('parent' . (3 - $parent) . '_status'));
+    $approvals = $action === 'approve' ? ["parent{$parent}_approved:" . $this->submission->id()] : [];
     $this->assertSame($approvals, $this->approvals);
 
     $page = $this->decide($link, $opposite, 'Fortrudt')->getContent();
-    $this->assertStringContainsString($already, $page);
+    $decided = $action === 'approve' ? 'approved' : 'rejected';
+    $this->assertStringContainsString("You have already $decided this request", $page);
     $this->assertStringNotContainsString(self::DECISION_FORM, $page);
-    $this->assertSame($status, $this->stored('parent1_status'));
-    $this->assertSame('Min kommentar', $this->stored('parent1_comments'));
+    $this->assertSame($status, $this->stored("parent{$parent}_status"));
+    $this->assertSame('Min kommentar', $this->stored("parent{$parent}_comments"));
     $this->assertSame($approvals, $this->approvals);
   }
 
   /**
-   * The two decisions a parent can make.
+   * The decisions the parents can make.
    */
   public static function decisions(): array {
     return [
-      'approve' => ['approve', 'complete', 'reject', 'You have already approved this request'],
-      'reject' => ['reject', 'rejected', 'approve', 'You have already rejected this request'],
+      'parent 1 approves' => [1, self::FREJA_CPR, 'approve', 'complete', 'reject'],
+      'parent 2 approves' => [2, self::LARS_CPR, 'approve', 'complete', 'reject'],
+      'parent 1 rejects' => [1, self::FREJA_CPR, 'reject', 'rejected', 'approve'],
     ];
   }
 
@@ -398,8 +411,9 @@ class ParentApprovalTest extends KernelTestBase {
   public function testDecisionIsRequired(): void {
     $link = $this->link();
     $this->returnFromMitId($link, ['cpr' => self::FREJA_CPR]);
-    foreach (['', 'maybe'] as $action) {
-      $this->decide($link, $action);
+    // A browser sends no value at all when neither option is chosen.
+    foreach ([NULL, '', 'maybe'] as $action) {
+      $this->assertStringContainsString(self::DECISION_FORM, $this->decide($link, $action)->getContent());
       $this->assertSame('pending', $this->stored('parent1_status'));
     }
     $this->assertSame([], $this->approvals);
