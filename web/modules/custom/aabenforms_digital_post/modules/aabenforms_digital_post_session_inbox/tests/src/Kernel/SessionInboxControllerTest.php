@@ -113,6 +113,9 @@ class SessionInboxControllerTest extends KernelTestBase {
 
     $this->assertSame('<p>Hej</p>x()', $html['body_html']);
     $this->assertSame('physical', $html['channel']);
+    $this->assertSame('Afgørelse', $html['subject']);
+    $this->assertSame('success', $html['status']);
+    $this->assertSame(1000, $html['created']);
     $this->assertSame('', $noBody['body_html']);
     $this->assertSame('digital', $noBody['channel']);
   }
