@@ -3,13 +3,22 @@
 namespace Drupal\Tests\aabenforms_mitid\Unit\Service;
 
 use Drupal\aabenforms_mitid\Service\MitIdTokenVerifier;
+use Drupal\Component\Datetime\Time;
 use Drupal\Core\Cache\CacheBackendInterface;
+use Drupal\Core\Cache\MemoryBackend;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\ImmutableConfig;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\Logger\LoggerChannelInterface;
 use Drupal\Tests\UnitTestCase;
+use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Response;
 
 /**
  * Tests cryptographic id_token verification.
@@ -36,6 +45,16 @@ class MitIdTokenVerifierTest extends UnitTestCase {
    * @var \OpenSSLAsymmetricKey
    */
   protected $privateKey;
+
+  /**
+   * The public half of the signing key, as published by the provider.
+   */
+  protected array $jwk;
+
+  /**
+   * Requests the verifier sent to the provider.
+   */
+  protected array $requests = [];
 
   /**
    * The kid advertised in the JWKS and token headers.
@@ -69,7 +88,7 @@ class MitIdTokenVerifierTest extends UnitTestCase {
     ]);
     $this->privateKey = $res;
     $details = openssl_pkey_get_details($res);
-    $jwk = [
+    $this->jwk = $jwk = [
       'kty' => 'RSA',
       'use' => 'sig',
       'alg' => 'RS256',
@@ -197,6 +216,153 @@ class MitIdTokenVerifierTest extends UnitTestCase {
     $this->expectException(\RuntimeException::class);
     $this->expectExceptionMessage('expired');
     $this->verifier->verify($token);
+  }
+
+  /**
+   * A correctly signed token is refused when its lifetime does not hold.
+   *
+   * @covers ::validateClaims
+   * @dataProvider lifetimeProvider
+   */
+  public function testLifetimeIsEnforced(array $offsets, string $message): void {
+    $claims = array_map(static fn (?int $offset): ?int => $offset === NULL ? NULL : time() + $offset, $offsets);
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage($message);
+    $this->verifier->verify($this->makeToken($claims));
+  }
+
+  /**
+   * Provides claim offsets from now, in seconds, and the refusal.
+   */
+  public static function lifetimeProvider(): array {
+    return [
+      'no expiry' => [['exp' => NULL], 'expired'],
+      'not valid yet' => [['nbf' => 600], 'not yet valid'],
+      'issued in the future' => [['iat' => 600], 'issued in the future'],
+    ];
+  }
+
+  /**
+   * The audience may be a list, as long as this client is in it.
+   *
+   * @covers ::validateClaims
+   */
+  public function testAudienceList(): void {
+    $claims = $this->verifier->verify($this->makeToken(['aud' => ['other', self::CLIENT_ID]]));
+    $this->assertSame('uuid-123', $claims['sub']);
+
+    $this->expectExceptionMessage('audience');
+    $this->verifier->verify($this->makeToken(['aud' => ['other', 'another']]));
+  }
+
+  /**
+   * The public key must not work as a shared HMAC secret.
+   *
+   * @covers ::verify
+   */
+  public function testHmacSignedWithPublicKeyRejected(): void {
+    [, $payload] = explode('.', $this->makeToken());
+    $input = $this->b64url(json_encode(['alg' => 'HS256', 'kid' => self::KID])) . '.' . $payload;
+    $publicKey = openssl_pkey_get_details($this->privateKey)['key'];
+
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('Unsupported id_token alg');
+    $this->verifier->verify($input . '.' . $this->b64url(hash_hmac('sha256', $input, $publicKey, TRUE)));
+  }
+
+  /**
+   * Claiming a published key id does not help without its private key.
+   *
+   * @covers ::verify
+   */
+  public function testTokenSignedByStrangerRejected(): void {
+    $this->privateKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('signature verification failed');
+    $this->verifier->verify($this->makeToken());
+  }
+
+  /**
+   * A key published for something else than RS256 signing is not used.
+   *
+   * @covers ::findKey
+   * @testWith [{"use": "enc"}]
+   *           [{"alg": "RS512"}]
+   *           [{"kty": "EC"}]
+   */
+  public function testKeyForOtherPurposeRejected(array $override): void {
+    $keys = json_encode(['keys' => [$override + $this->jwk]]);
+    $verifier = $this->verifierWith([new Response(200, [], $keys), new Response(200, [], $keys)]);
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('No matching RS256 signing key');
+    $verifier->verify($this->makeToken());
+  }
+
+  /**
+   * A key the provider rotated in is fetched once, then cached.
+   *
+   * @covers ::signingKey
+   * @covers ::jwks
+   */
+  public function testRotatedKeyIsFetchedAndCached(): void {
+    $verifier = $this->verifierWith([
+      new Response(200, [], json_encode(['keys' => [['kid' => 'old'] + $this->jwk]])),
+      new Response(200, [], json_encode(['keys' => [$this->jwk]])),
+    ]);
+    $verifier->verify($this->makeToken());
+    $verifier->verify($this->makeToken());
+    $this->assertCount(2, $this->requests);
+  }
+
+  /**
+   * Without the provider's keys no token is accepted.
+   *
+   * @covers ::jwks
+   */
+  public function testUnreachableProviderFailsClosed(): void {
+    $verifier = $this->verifierWith([new ConnectException('down', new Request('GET', self::JWKS_URI))]);
+    $this->expectException(\RuntimeException::class);
+    $this->expectExceptionMessage('Unable to retrieve JWKS');
+    $verifier->verify($this->makeToken());
+  }
+
+  /**
+   * Without a configured key address it comes from the provider's discovery.
+   *
+   * @covers ::jwksUri
+   */
+  public function testKeyAddressComesFromDiscovery(): void {
+    $verifier = $this->verifierWith([
+      new Response(200, [], json_encode(['jwks_uri' => 'https://idp.example.test/keys'])),
+      new Response(200, [], json_encode(['keys' => [$this->jwk]])),
+    ], '');
+    $verifier->verify($this->makeToken());
+    $this->assertSame([
+      self::ISSUER . '/.well-known/openid-configuration',
+      'https://idp.example.test/keys',
+    ], array_map(static fn (array $sent): string => (string) $sent['request']->getUri(), $this->requests));
+  }
+
+  /**
+   * Builds a verifier with an empty cache and canned provider answers.
+   */
+  protected function verifierWith(array $responses, string $jwksUri = self::JWKS_URI): MitIdTokenVerifier {
+    $stack = HandlerStack::create(new MockHandler($responses));
+    $stack->push(Middleware::history($this->requests));
+    $loggerFactory = $this->createStub(LoggerChannelFactoryInterface::class);
+    $loggerFactory->method('get')->willReturn($this->createStub(LoggerChannelInterface::class));
+    return new MitIdTokenVerifier(
+      $this->getConfigFactoryStub([
+        'aabenforms_mitid.settings' => [
+          'issuer' => self::ISSUER,
+          'client_id' => self::CLIENT_ID,
+          'jwks_uri' => $jwksUri,
+        ],
+      ]),
+      new Client(['handler' => $stack]),
+      new MemoryBackend(new Time()),
+      $loggerFactory,
+    );
   }
 
   /**
