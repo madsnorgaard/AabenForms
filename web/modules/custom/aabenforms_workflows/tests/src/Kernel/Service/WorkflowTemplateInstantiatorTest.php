@@ -729,6 +729,7 @@ XML;
     $condition = $eca['actions']['action_Decide']['successors'][0]['condition'];
     $this->assertSame('[G_decision]', $eca['conditions'][$condition]['configuration']['left']);
     $this->assertSame('Yes', $eca['conditions'][$condition]['configuration']['right']);
+    $this->assertFalse($eca['conditions'][$condition]['configuration']['negate']);
   }
 
   /**

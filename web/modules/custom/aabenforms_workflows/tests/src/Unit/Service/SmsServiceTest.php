@@ -78,10 +78,10 @@ class SmsServiceTest extends UnitTestCase {
   }
 
   /**
-   * Segments are counted in characters, not bytes.
+   * Segments are counted in characters, up to and including the limit.
    */
   public function testSegments(): void {
-    foreach ([160 => 1, 161 => 2] as $length => $segments) {
+    foreach ([160 => 1, 161 => 2, 1600 => 10] as $length => $segments) {
       $this->seedGateway(TRUE);
       $result = $this->sms->sendSms('+4512345678', str_repeat('æ', $length));
       $this->assertSame(['sent', $segments], [$result['status'], $result['segments']]);

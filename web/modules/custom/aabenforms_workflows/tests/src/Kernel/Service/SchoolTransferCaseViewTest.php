@@ -112,7 +112,7 @@ class SchoolTransferCaseViewTest extends KernelTestBase {
   }
 
   /**
-   * The leader's list holds only co-signed, undecided school transfers.
+   * The leader's list holds only co-signed, undecided transfers to their school.
    */
   public function testAwaitingDecision(): void {
     $this->config('aabenforms_workflows.org_chart')->set('employees', [
@@ -124,6 +124,7 @@ class SchoolTransferCaseViewTest extends KernelTestBase {
     $this->submission(['parent1_status' => '']);
     $this->submission(['caseworker_status' => 'approved']);
     $this->submission(['caseworker_status' => 'rejected']);
+    $this->submission(['target_school' => '999999']);
     $this->submission([], 'other_form');
 
     $listed = $this->view()->awaitingDecision(new UserSession(['uid' => 7, 'name' => 'skoleleder']));
@@ -136,9 +137,14 @@ class SchoolTransferCaseViewTest extends KernelTestBase {
   public function testFindCoSignedBy(): void {
     $submission = $this->submission();
     $this->assertEquals($submission->id(), $this->view()->findCoSignedBy('080375-5210')?->id());
-    $this->assertNull($this->view()->findCoSignedBy(self::FREJA_CPR), 'The applicant is not the co-signer');
-    $this->assertNull($this->view()->findCoSignedBy('080375'));
-    $this->assertNull($this->view()->findCoSignedBy(''));
+    $this->assertNull($this->view()->findCoSignedBy(self::FREJA_CPR)?->id(), 'The applicant is not the co-signer');
+    $this->assertNull($this->view()->findCoSignedBy('080375')?->id());
+    $this->assertNull($this->view()->findCoSignedBy('')?->id());
+
+    $this->submission([], 'other_form');
+    $this->assertEquals($submission->id(), $this->view()->findCoSignedBy(self::LARS_CPR)?->id());
+    $this->submission(['parent2_status' => 'pending']);
+    $this->assertNull($this->view()->findCoSignedBy(self::LARS_CPR)?->id(), 'The newest application is not co-signed yet');
   }
 
   /**

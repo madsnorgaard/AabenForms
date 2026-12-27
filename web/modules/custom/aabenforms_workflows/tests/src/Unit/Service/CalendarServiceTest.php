@@ -74,7 +74,7 @@ class CalendarServiceTest extends UnitTestCase {
   }
 
   /**
-   * A booked slot is neither offered nor bookable until it is cancelled.
+   * Within one request, a booked slot is not offered or bookable until cancelled.
    *
    * @covers ::bookSlot
    * @covers ::cancelBooking
