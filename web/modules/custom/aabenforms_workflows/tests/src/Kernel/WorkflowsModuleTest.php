@@ -49,32 +49,46 @@ class WorkflowsModuleTest extends KernelTestBase {
   }
 
   /**
-   * Tests ECA action plugins are registered.
-   *
-   * @todo Fix method signature incompatibility between AabenFormsActionBase::getTokenValue()
-   *   and ECA PluginFormTrait::getTokenValue() before enabling this test.
+   * Every plugin an exported flow or a BPMN template uses can be created.
    */
   public function testEcaActionsRegistered(): void {
-    $this->markTestSkipped('Skipping due to method signature incompatibility in AabenFormsActionBase');
-
-    // // Verify ECA action plugin manager service is available.
-    // $action_manager = \Drupal::service('plugin.manager.eca.action');
-    // $this->assertNotNull($action_manager, 'ECA action plugin manager should be available');
-    //
-    // $definitions = $action_manager->getDefinitions();
-    // $this->assertIsArray($definitions, 'Action definitions should be an array');
-    //
-    // // Verify 5 custom actions exist.
-    // $this->assertArrayHasKey('aabenforms_mitid_validate', $definitions, 'MitID validate action should be registered');
-    // $this->assertArrayHasKey('aabenforms_cpr_lookup', $definitions, 'CPR lookup action should be registered');
-    // $this->assertArrayHasKey('aabenforms_cvr_lookup', $definitions, 'CVR lookup action should be registered');
-    // $this->assertArrayHasKey('aabenforms_audit_log', $definitions, 'Audit log action should be registered');
-    // $this->assertArrayHasKey('aabenforms_send_approval_email', $definitions, 'Send approval email action should be registered');
-    //
-    // // Verify action metadata.
-    // $mitid_action = $definitions['aabenforms_mitid_validate'];
-    // $this->assertEquals('Validate MitID Session', (string) $mitid_action['label']);
-    // $this->assertStringContainsString('Validates MitID authentication', (string) $mitid_action['description']);
+    $this->enableModules([
+      'options',
+      'aabenforms_case',
+      'aabenforms_digital_post',
+      'aabenforms_digital_post_eca',
+      'aabenforms_esdh',
+      'aabenforms_institution',
+      'aabenforms_kombit',
+    ]);
+    $this->installConfig(['aabenforms_digital_post']);
+    $used = ['actions' => [], 'conditions' => [], 'events' => []];
+    foreach (glob(dirname(DRUPAL_ROOT) . '/config/sync/eca.eca.*.yml') as $file) {
+      $flow = Yaml::parseFile($file);
+      foreach (array_keys($used) as $part) {
+        foreach ($flow[$part] as $component) {
+          $used[$part][$component['plugin']][] = basename($file);
+        }
+      }
+    }
+    foreach (glob(dirname(__DIR__, 3) . '/workflows/*.bpmn') as $file) {
+      preg_match_all('/(?:ecaAction plugin|eca:action)="([^"]+)"/', file_get_contents($file), $matches);
+      foreach ($matches[1] as $plugin) {
+        $used['actions'][$plugin][] = basename($file);
+      }
+    }
+    $managers = [
+      'actions' => 'plugin.manager.action',
+      'conditions' => 'plugin.manager.eca.condition',
+      'events' => 'plugin.manager.eca.event',
+    ];
+    foreach ($managers as $part => $manager) {
+      $this->assertNotEmpty($used[$part]);
+      foreach ($used[$part] as $plugin => $files) {
+        $this->assertTrue(\Drupal::service($manager)->hasDefinition($plugin), "$plugin, used in " . implode(', ', $files));
+        \Drupal::service($manager)->createInstance($plugin);
+      }
+    }
   }
 
   /**

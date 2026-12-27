@@ -1,24 +1,32 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Drupal\Tests\aabenforms_workflows\Kernel\Integration;
 
+use Drupal\aabenforms_workflows\Service\ParentCprVerifier;
 use Drupal\KernelTests\KernelTestBase;
-use Drupal\user\Entity\User;
+use Drupal\Tests\aabenforms_workflows\Traits\CprEncryptionProfileTrait;
+use Drupal\webform\Entity\Webform;
+use Drupal\webform\Entity\WebformSubmission;
 
 /**
- * Tests end-to-end multi-party workflow execution.
+ * Tests a submission two parents must act on, with their own MitID sessions.
  *
- * Validates complete workflow with:
- * - Parent authenticates via MitID
- * - Parent submits webform
- * - ECA workflow executes (MitID validate → CPR lookup → Audit log)
- * - Case worker receives task
- * - All actions logged for GDPR compliance.
+ * Uses the real session store, CPR encryption, custody lookup (demo registry)
+ * and audit log; ParentCprVerifierTest covers the branches with mocks.
  *
  * @group aabenforms_workflows
  * @group integration
  */
 class MultiPartyWorkflowTest extends KernelTestBase {
+
+  use CprEncryptionProfileTrait;
+
+  protected const FREJA_CPR = '0101904521';
+  protected const LARS_CPR = '0803755210';
+  protected const SOFIE_CPR = '2506924015';
+  protected const EMIL_CPR = '0109182345';
 
   /**
    * {@inheritdoc}
@@ -28,321 +36,114 @@ class MultiPartyWorkflowTest extends KernelTestBase {
     'user',
     'field',
     'file',
-    'eca',
-    'eca_base',
-    'eca_content',
-    'eca_user',
-    'webform',
     'key',
     'encrypt',
+    'real_aes',
     'domain',
+    'modeler_api',
+    'eca',
+    'eca_content',
+    'webform',
     'aabenforms_core',
     'aabenforms_mitid',
     'aabenforms_workflows',
   ];
 
   /**
-   * The MitID session manager.
-   *
-   * @var \Drupal\aabenforms_mitid\Service\MitIdSessionManager
-   */
-  protected $sessionManager;
-
-  /**
-   * The action plugin manager.
-   *
-   * @var \Drupal\Core\Action\ActionManager
-   */
-  protected $actionManager;
-
-  /**
-   * The audit logger.
-   *
-   * @var \Drupal\aabenforms_core\Service\AuditLogger
-   */
-  protected $auditLogger;
-
-  /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
-    $this->markTestSkipped(
-      'Kernel integration test depends on a custom-module dependency stack (aabenforms_core services + drupal:key + bpmn_io + modeler_api) that is not fully wired in the kernel test bootstrap; the kernel installConfig fails on missing services or eca content_entity events. Tracked in #37 for proper rework.'
-    );
     parent::setUp();
-
-    // Install schemas.
     $this->installEntitySchema('user');
-    $this->installEntitySchema('file');
-    $this->installSchema('system', ['sequences']);
-    $this->installSchema('file', ['file_usage']);
+    $this->installEntitySchema('webform_submission');
+    $this->installSchema('webform', ['webform']);
+    $this->installSchema('aabenforms_core', ['aabenforms_audit_log']);
+    $this->createCprEncryptionProfile();
 
-    // Get services.
-    $this->sessionManager = \Drupal::service('aabenforms_mitid.session_manager');
-    $this->actionManager = \Drupal::service('plugin.manager.action');
-    $this->auditLogger = \Drupal::service('aabenforms_core.audit_logger');
-  }
+    $elements = '';
+    foreach (['parent1_cpr', 'parent2_cpr', 'child_cpr'] as $key) {
+      $elements .= "$key:\n  '#type': textfield\n  '#title': $key\n";
+    }
+    Webform::create(['id' => 'two_parents', 'title' => 'Two parents', 'elements' => $elements])->save();
 
-  /**
-   * Tests complete parent submission → case worker approval workflow.
-   */
-  public function testParentCaseWorkerWorkflow(): void {
-    // STEP 1: Parent authenticates with MitID.
-    $workflowId = 'test_workflow_' . time();
-    // Test CPR.
-    $parentCpr = '0101701234';
-
-    // Simulate MitID session (normally created by MitIdOidcClient).
-    $mitidSession = [
-      'cpr' => $parentCpr,
-      'name' => 'Jane Doe',
-      'authenticated_at' => time(),
-      'expires_at' => time() + 3600,
-      'access_token' => 'test_access_token_123',
-    ];
-    $this->sessionManager->storeSession($workflowId, $mitidSession);
-
-    // STEP 2: Validate MitID session via workflow action.
-    $mitidAction = $this->actionManager->createInstance(
-          'aabenforms_mitid_validate', [
-            'workflow_id_token' => 'workflow_id',
-            'result_token' => 'mitid_result',
-            'session_data_token' => 'session_data',
-          ]
-      );
-
-    // Configure token environment (simulate ECA token context).
-    $tokenData = ['workflow_id' => $workflowId];
-
-    // Execute MitID validation.
-    $mitidAction->execute();
-
-    // Verify session was validated (in real workflow, tokens would be checked).
-    $session = $this->sessionManager->getSession($workflowId);
-    $this->assertNotNull($session, 'MitID session exists after validation');
-    $this->assertEquals($parentCpr, $session['cpr']);
-
-    // STEP 3: Lookup parent CPR data.
-    $cprAction = $this->actionManager->createInstance(
-          'aabenforms_cpr_lookup', [
-            'cpr_token' => 'mitid_cpr',
-            'result_token' => 'cpr_data',
-            'use_cache' => FALSE,
-          ]
-      );
-
-    // Note: In real test, this would call Serviceplatformen (mocked via WireMock).
-    // For kernel test, we verify the action can be instantiated.
-    $this->assertNotNull($cprAction, 'CPR lookup action created');
-
-    // STEP 4: Create case worker user.
-    $caseWorker = User::create(
-          [
-            'name' => 'caseworker',
-            'mail' => 'caseworker@example.com',
-            'status' => 1,
-            'roles' => ['authenticated'],
-          ]
-      );
-    $caseWorker->save();
-
-    // STEP 5: Audit log the workflow execution.
-    $auditAction = $this->actionManager->createInstance(
-          'aabenforms_audit_log', [
-            'event_type_token' => 'event_type',
-            'user_data_token' => 'user_data',
-            'metadata_token' => 'metadata',
-          ]
-      );
-
-    $this->assertNotNull($auditAction, 'Audit log action created');
-
-    // STEP 6: Verify workflow state is tracked.
-    $this->assertTrue(
-          $this->sessionManager->hasValidSession($workflowId),
-          'Workflow session tracked throughout execution'
-      );
-
-    // STEP 7: Verify parent data is available for case worker.
-    $sessionData = $this->sessionManager->getSession($workflowId);
-    $this->assertEquals('Jane Doe', $sessionData['name']);
-    $this->assertEquals($parentCpr, $sessionData['cpr']);
-
-    // STEP 8: Simulate case worker action (workflow advances).
-    $this->sessionManager->deleteSession($workflowId);
-    $this->assertFalse(
-          $this->sessionManager->hasValidSession($workflowId),
-          'Workflow session cleared after completion'
-      );
-  }
-
-  /**
-   * Tests workflow with multiple parents (both parents must authenticate).
-   */
-  public function testDualParentWorkflow(): void {
-    $workflowId = 'dual_parent_workflow_' . time();
-
-    // Parent 1 authenticates.
-    $parent1Session = [
-      'cpr' => '0101701234',
-      'name' => 'Jane Doe',
-      'authenticated_at' => time(),
-      'expires_at' => time() + 3600,
-    ];
-    $this->sessionManager->storeSession($workflowId . '_parent1', $parent1Session);
-
-    // Parent 2 authenticates.
-    $parent2Session = [
-      'cpr' => '0202705678',
-      'name' => 'John Doe',
-      'authenticated_at' => time(),
-      'expires_at' => time() + 3600,
-    ];
-    $this->sessionManager->storeSession($workflowId . '_parent2', $parent2Session);
-
-    // Verify both parents are tracked.
-    $this->assertTrue($this->sessionManager->hasValidSession($workflowId . '_parent1'));
-    $this->assertTrue($this->sessionManager->hasValidSession($workflowId . '_parent2'));
-
-    // Verify workflow can access both parent data.
-    $p1 = $this->sessionManager->getSession($workflowId . '_parent1');
-    $p2 = $this->sessionManager->getSession($workflowId . '_parent2');
-
-    $this->assertEquals('Jane Doe', $p1['name']);
-    $this->assertEquals('John Doe', $p2['name']);
-    $this->assertNotEquals($p1['cpr'], $p2['cpr'], 'Each parent has unique CPR');
-  }
-
-  /**
-   * Tests workflow action chaining (MitID → CPR → CVR → Audit).
-   */
-  public function testActionChaining(): void {
-    $actions = [
-      'aabenforms_mitid_validate',
-      'aabenforms_cpr_lookup',
-      'aabenforms_cvr_lookup',
-      'aabenforms_audit_log',
-    ];
-
-    // Verify all workflow actions can be chained.
-    foreach ($actions as $actionId) {
-      $action = $this->actionManager->createInstance($actionId, []);
-      $this->assertNotNull($action, "Action {$actionId} can be instantiated");
-
-      // Verify action has required methods.
-      $this->assertTrue(
-            method_exists($action, 'execute'),
-            "Action {$actionId} has execute method"
-        );
-      $this->assertTrue(
-            method_exists($action, 'access'),
-            "Action {$actionId} has access control"
-        );
+    $sessions = $this->container->get('aabenforms_mitid.session_manager');
+    foreach (['freja' => self::FREJA_CPR, 'lars' => self::LARS_CPR, 'sofie' => self::SOFIE_CPR] as $name => $cpr) {
+      $sessions->storeSession('wf_' . $name, ['cpr' => $cpr, 'name' => $name]);
     }
   }
 
   /**
-   * Tests session expiry is automatically set.
+   * Each parent can only sign for themselves.
    */
-  public function testSessionExpiryAutoSet(): void {
-    $workflowId = 'auto_expiry_' . time();
+  public function testDualParentWorkflow(): void {
+    $submission = $this->submission(self::FREJA_CPR, self::LARS_CPR);
+    $this->assertStringNotContainsString(self::LARS_CPR, $submission->getElementData('parent2_cpr'), 'Stored encrypted');
 
-    // Store session (expires_at is auto-set by session manager).
-    $sessionData = [
-      'cpr' => '0101701234',
-      'name' => 'Jane Doe',
-    ];
-    $this->sessionManager->storeSession($workflowId, $sessionData);
-
-    // Verify session has expiry set automatically.
-    $session = $this->sessionManager->getSession($workflowId);
-    $this->assertNotNull($session, 'Session data exists');
-    $this->assertArrayHasKey('expires_at', $session, 'Expiry timestamp is set');
-    $this->assertGreaterThan(time(), $session['expires_at'], 'Expiry is in future');
-    $this->assertArrayHasKey('created_at', $session, 'Creation timestamp is set');
-
-    // Verify expiry is approximately 15 minutes (900 seconds) from now.
-    $expectedExpiry = time() + 900;
-    $this->assertLessThan(60, abs($session['expires_at'] - $expectedExpiry), 'Expiry is ~15 minutes from now');
+    $this->assertSame(ParentCprVerifier::RESULT_MATCH, $this->verify($submission, 1, 'wf_freja'));
+    $this->assertSame(ParentCprVerifier::RESULT_MATCH, $this->verify($submission, 2, 'wf_lars'));
+    $this->assertSame(ParentCprVerifier::RESULT_MISMATCH, $this->verify($submission, 2, 'wf_freja'));
+    $this->assertSame(ParentCprVerifier::RESULT_MISMATCH, $this->verify($submission, 1, 'wf_lars'));
   }
 
   /**
-   * Tests workflow with webform submission data.
+   * A signed-out parent's session id no longer signs anything.
    */
-  public function testWorkflowWithSubmissionData(): void {
-    // Simulate webform submission data structure.
-    $submissionData = [
-      'workflow_id' => 'submission_' . time(),
-      'form_id' => 'building_permit',
-      'data' => [
-        'applicant_name' => 'Jane Doe',
-        'applicant_cpr' => '0101701234',
-        'property_address' => 'Viborgvej 2, 8000 Aarhus C',
-        'building_type' => 'residential',
-        'estimated_cost' => '2500000',
-      ],
-      'submitted_at' => time(),
-    ];
-
-    // Create workflow session with submission data.
-    $this->sessionManager->storeSession(
-          $submissionData['workflow_id'],
-          [
-            'cpr' => $submissionData['data']['applicant_cpr'],
-            'name' => $submissionData['data']['applicant_name'],
-            'submission_data' => $submissionData['data'],
-          ]
-      );
-
-    // Verify submission data is preserved in workflow.
-    $session = $this->sessionManager->getSession($submissionData['workflow_id']);
-    $this->assertArrayHasKey('submission_data', $session);
-    $this->assertEquals('building_permit', $submissionData['form_id']);
-    $this->assertEquals('Viborgvej 2, 8000 Aarhus C', $session['submission_data']['property_address']);
+  public function testDeletedSessionCannotSign(): void {
+    $submission = $this->submission(self::FREJA_CPR, self::LARS_CPR);
+    $this->container->get('aabenforms_mitid.session_manager')->deleteSession('wf_lars');
+    $this->assertSame(ParentCprVerifier::RESULT_MISSING_MITID_CPR, $this->verify($submission, 2, 'wf_lars'));
   }
 
   /**
-   * Tests case worker task assignment in workflow.
+   * On a custody-gated form the named parent must also hold custody.
    */
-  public function testCaseWorkerTaskAssignment(): void {
-    // Create case workers.
-    $caseWorker1 = User::create(
-          [
-            'name' => 'caseworker1',
-            'mail' => 'cw1@example.com',
-            'status' => 1,
-          ]
-      );
-    $caseWorker1->save();
+  public function testCustodyGateUsesTheRegistry(): void {
+    // Sofie is named on the form, but has no custody of Emil.
+    $submission = $this->submission(self::FREJA_CPR, self::SOFIE_CPR);
+    $this->assertSame(ParentCprVerifier::RESULT_MATCH, $this->verify($submission, 2, 'wf_sofie'));
 
-    $caseWorker2 = User::create(
-          [
-            'name' => 'caseworker2',
-            'mail' => 'cw2@example.com',
-            'status' => 1,
-          ]
-      );
-    $caseWorker2->save();
+    $this->config('aabenforms_workflows.settings')->set('custody_gated_forms', ['two_parents'])->save();
+    $this->assertSame(ParentCprVerifier::RESULT_MATCH, $this->verify($submission, 1, 'wf_freja'));
+    $this->assertSame(ParentCprVerifier::RESULT_NO_CUSTODY, $this->verify($submission, 2, 'wf_sofie'));
+  }
 
-    // Simulate workflow state with assigned case worker.
-    $workflowId = 'case_assignment_' . time();
-    $this->sessionManager->storeSession(
-          $workflowId, [
-            'cpr' => '0101701234',
-            'name' => 'Jane Doe',
-            'assigned_to' => $caseWorker1->id(),
-            'status' => 'pending_review',
-          ]
-      );
+  /**
+   * A refused signature leaves an audit row without any raw CPR.
+   */
+  public function testRefusedSignatureIsAuditedWithoutCpr(): void {
+    $this->verify($this->submission(self::FREJA_CPR, self::LARS_CPR), 2, 'wf_sofie');
+    $rows = $this->container->get('database')->select('aabenforms_audit_log', 'a')
+      ->fields('a')
+      ->condition('purpose', 'parent_approval_cpr_mismatch')
+      ->execute()
+      ->fetchAll();
+    $this->assertCount(1, $rows);
+    $this->assertSame('failure', $rows[0]->status);
+    $this->assertSame(hash('sha256', self::SOFIE_CPR), $rows[0]->identifier_hash);
+    foreach ([self::SOFIE_CPR, self::LARS_CPR] as $cpr) {
+      $this->assertStringNotContainsString($cpr, json_encode($rows));
+    }
+  }
 
-    // Verify case worker assignment.
-    $session = $this->sessionManager->getSession($workflowId);
-    $this->assertEquals($caseWorker1->id(), $session['assigned_to']);
-    $this->assertEquals('pending_review', $session['status']);
+  /**
+   * Saves and reloads a submission naming two parents and Emil.
+   */
+  protected function submission(string $parent1, string $parent2): WebformSubmission {
+    $submission = WebformSubmission::create([
+      'webform_id' => 'two_parents',
+      'data' => ['parent1_cpr' => $parent1, 'parent2_cpr' => $parent2, 'child_cpr' => self::EMIL_CPR],
+    ]);
+    $submission->save();
+    $storage = $this->container->get('entity_type.manager')->getStorage('webform_submission');
+    $storage->resetCache();
+    return $storage->load($submission->id());
+  }
 
-    // Case worker 1 can load the task.
-    $assignedWorker = User::load($session['assigned_to']);
-    $this->assertEquals('caseworker1', $assignedWorker->getAccountName());
+  /**
+   * Runs the approval check for a parent slot and session.
+   */
+  protected function verify(WebformSubmission $submission, int $parent, string $session): string {
+    return $this->container->get('aabenforms_workflows.parent_cpr_verifier')->verify($submission, $parent, $session);
   }
 
 }

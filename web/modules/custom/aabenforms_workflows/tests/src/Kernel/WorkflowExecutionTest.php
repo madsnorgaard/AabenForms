@@ -1,12 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Drupal\Tests\aabenforms_workflows\Kernel;
 
-use Drupal\user\Entity\User;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\webform\Entity\Webform;
+use Drupal\webform\Entity\WebformSubmission;
 
 /**
- * Tests end-to-end ECA workflow execution with ÅbenForms actions.
+ * Runs a wizard-built flow through the ECA engine.
  *
  * @group aabenforms_workflows
  * @group aabenforms_eca
@@ -19,13 +22,18 @@ class WorkflowExecutionTest extends KernelTestBase {
   protected static $modules = [
     'system',
     'user',
+    'field',
+    'text',
+    'file',
+    'key',
+    'encrypt',
+    'real_aes',
+    'domain',
+    'webform',
+    'modeler_api',
     'eca',
     'eca_base',
     'eca_content',
-    'eca_user',
-    'key',
-    'encrypt',
-    'domain',
     'aabenforms_core',
     'aabenforms_mitid',
     'aabenforms_workflows',
@@ -33,191 +41,104 @@ class WorkflowExecutionTest extends KernelTestBase {
 
   /**
    * {@inheritdoc}
+   *
+   * The custom action plugins ship no config schema yet (#186).
+   */
+  protected $strictConfigSchema = FALSE;
+
+  /**
+   * {@inheritdoc}
    */
   protected function setUp(): void {
-    $this->markTestSkipped(
-      'Kernel integration test depends on a custom-module dependency stack (aabenforms_core services + drupal:key + bpmn_io + modeler_api) that is not fully wired in the kernel test bootstrap; the kernel installConfig fails on missing services or eca content_entity events. Tracked in #37 for proper rework.'
-    );
     parent::setUp();
-
     $this->installEntitySchema('user');
-    $this->installSchema('system', ['sequences']);
-    // Don't install config to avoid schema validation issues in tests.
-  }
-
-  /**
-   * Tests that all ÅbenForms ECA actions are registered.
-   */
-  public function testActionPluginsRegistered(): void {
-    $action_manager = \Drupal::service('plugin.manager.action');
-
-    // Verify all 4 ÅbenForms action plugins are available.
-    $this->assertTrue($action_manager->hasDefinition('aabenforms_mitid_validate'), 'MitID Validate action is registered');
-    $this->assertTrue($action_manager->hasDefinition('aabenforms_cpr_lookup'), 'CPR Lookup action is registered');
-    $this->assertTrue($action_manager->hasDefinition('aabenforms_cvr_lookup'), 'CVR Lookup action is registered');
-    $this->assertTrue($action_manager->hasDefinition('aabenforms_audit_log'), 'Audit Log action is registered');
-  }
-
-  /**
-   * Tests action plugin metadata.
-   */
-  public function testActionPluginMetadata(): void {
-    $action_manager = \Drupal::service('plugin.manager.action');
-
-    // Test MitID Validate action metadata.
-    $definition = $action_manager->getDefinition('aabenforms_mitid_validate');
-    $this->assertEquals('Validate MitID Session', (string) $definition['label']);
-    $this->assertStringContainsString('Validates that a MitID authentication session', (string) $definition['description']);
-
-    // Test CPR Lookup action metadata.
-    $definition = $action_manager->getDefinition('aabenforms_cpr_lookup');
-    $this->assertEquals('CPR Person Lookup', (string) $definition['label']);
-    $this->assertStringContainsString('Serviceplatformen SF1520', (string) $definition['description']);
-
-    // Test CVR Lookup action metadata.
-    $definition = $action_manager->getDefinition('aabenforms_cvr_lookup');
-    $this->assertEquals('CVR Company Lookup', (string) $definition['label']);
-    $this->assertStringContainsString('Serviceplatformen SF1530', (string) $definition['description']);
-
-    // Test Audit Log action metadata.
-    $definition = $action_manager->getDefinition('aabenforms_audit_log');
-    $this->assertEquals('Audit Log', (string) $definition['label']);
-    $this->assertStringContainsString('GDPR compliance', (string) $definition['description']);
-  }
-
-  /**
-   * Tests action plugin instantiation.
-   */
-  public function testActionPluginInstantiation(): void {
-    $action_manager = \Drupal::service('plugin.manager.action');
-
-    // Test each action can be instantiated.
-    $actions = [
-      'aabenforms_mitid_validate',
-      'aabenforms_cpr_lookup',
-      'aabenforms_cvr_lookup',
-      'aabenforms_audit_log',
-    ];
-
-    foreach ($actions as $action_id) {
-      $action = $action_manager->createInstance($action_id, []);
-      $this->assertNotNull($action, "Action {$action_id} can be instantiated");
-      $this->assertInstanceOf('\Drupal\eca\Plugin\Action\ActionBase', $action);
+    $this->installEntitySchema('webform_submission');
+    $this->installSchema('webform', ['webform']);
+    $this->installSchema('aabenforms_core', ['aabenforms_audit_log']);
+    foreach (['wizard_form', 'other_form'] as $id) {
+      Webform::create(['id' => $id, 'title' => $id])->save();
     }
+
+    $xml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:aabenforms="http://aabenforms.dk/bpmn/eca" id="d" targetNamespace="http://aabenforms.dk/bpmn">
+  <bpmn:process id="p" isExecutable="true">
+    <bpmn:startEvent id="Start"/>
+    <bpmn:serviceTask id="Identity" name="Identity">
+      <bpmn:extensionElements>
+        <aabenforms:ecaAction plugin="aabenforms_mitid_validate">
+          <aabenforms:config key="workflow_id_token">workflow_id</aabenforms:config>
+          <aabenforms:config key="result_token">mitid_valid</aabenforms:config>
+          <aabenforms:config key="session_data_token">mitid_session</aabenforms:config>
+        </aabenforms:ecaAction>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Received" name="Received">
+      <bpmn:extensionElements>
+        <aabenforms:ecaAction plugin="aabenforms_audit_log">
+          <aabenforms:config key="event_type">test_received</aabenforms:config>
+          <aabenforms:config key="cpr_token">[mitid_session:cpr]</aabenforms:config>
+        </aabenforms:ecaAction>
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End"/>
+    <bpmn:sequenceFlow id="F1" sourceRef="Start" targetRef="Identity"/>
+    <bpmn:sequenceFlow id="F2" sourceRef="Identity" targetRef="Received"/>
+    <bpmn:sequenceFlow id="F3" sourceRef="Received" targetRef="End"/>
+  </bpmn:process>
+</bpmn:definitions>
+XML;
+    $result = $this->container->get('aabenforms_workflows.template_instantiator')->instantiate('contact_form', [
+      'label' => 'Wizard flow',
+      'webform_id' => 'wizard_form',
+      'parameters' => [
+        'workflow_label' => 'Wizard flow',
+        'submitter_email_field' => 'email',
+        'recipient_email' => 'team@example.test',
+      ],
+    ], $xml);
+    $this->assertTrue($result['success'], $result['message']);
   }
 
   /**
-   * Tests action plugin configuration.
+   * The task after the identity check runs only for a verified citizen.
    */
-  public function testActionConfiguration(): void {
-    $action_manager = \Drupal::service('plugin.manager.action');
+  public function testWizardFlowStopsWithoutVerifiedIdentity(): void {
+    $this->submit('wizard_form', 'wf_unknown');
+    $this->assertSame([], $this->auditRows('test_received'));
+    $this->assertCount(1, $this->auditRows('identity_denied'));
 
-    // Test MitID Validate action configuration.
-    $action = $action_manager->createInstance('aabenforms_mitid_validate', []);
-    $config = $action->defaultConfiguration();
-
-    $this->assertArrayHasKey('workflow_id_token', $config);
-    $this->assertArrayHasKey('result_token', $config);
-    $this->assertArrayHasKey('session_data_token', $config);
-
-    // Test CPR Lookup action configuration.
-    $action = $action_manager->createInstance('aabenforms_cpr_lookup', []);
-    $config = $action->defaultConfiguration();
-
-    $this->assertArrayHasKey('cpr_token', $config);
-    $this->assertArrayHasKey('result_token', $config);
-    $this->assertArrayHasKey('use_cache', $config);
-    $this->assertTrue($config['use_cache'], 'Caching is enabled by default');
+    \Drupal::service('aabenforms_mitid.session_manager')->storeSession('wf_known', ['cpr' => '0101904521']);
+    $this->submit('wizard_form', 'wf_known');
+    $this->assertSame([hash('sha256', '0101904521')], $this->auditRows('test_received'), 'Audited under the session CPR, hashed');
+    $this->assertCount(1, $this->auditRows('identity_denied'));
   }
 
   /**
-   * Tests ECA event subscriber registration.
+   * A wizard flow is bound to its own webform.
    */
-  public function testEcaEventSubscribers(): void {
-    // Verify ECA is properly integrated.
-    $moduleHandler = \Drupal::moduleHandler();
-    $this->assertTrue($moduleHandler->moduleExists('eca'), 'ECA module is enabled');
-    $this->assertTrue($moduleHandler->moduleExists('eca_base'), 'ECA Base module is enabled');
-
-    // Verify our workflow module is enabled.
-    $this->assertTrue($moduleHandler->moduleExists('aabenforms_workflows'), 'ÅbenForms Workflows module is enabled');
+  public function testWizardFlowIgnoresOtherWebforms(): void {
+    $this->submit('other_form', 'wf_unknown');
+    $this->assertSame([], $this->auditRows('identity_denied'));
   }
 
   /**
-   * Tests workflow action access control.
+   * Saves a submission that carries a MitID session id.
    */
-  public function testActionAccessControl(): void {
-    $action_manager = \Drupal::service('plugin.manager.action');
-    $action = $action_manager->createInstance('aabenforms_mitid_validate', []);
-
-    // Create test user.
-    $user = User::create(
-          [
-            'name' => 'testuser',
-            'mail' => 'testuser@example.com',
-            'status' => 1,
-          ]
-      );
-    $user->save();
-
-    // Test action access (should be allowed by default for AabenFormsActionBase).
-    $access = $action->access(NULL, $user, TRUE);
-    $this->assertTrue($access->isAllowed(), 'Action access is allowed for authenticated user');
+  protected function submit(string $webform_id, string $session): void {
+    \Drupal::request()->attributes->set('aabenforms_workflow_id', $session);
+    WebformSubmission::create(['webform_id' => $webform_id])->save();
   }
 
   /**
-   * Tests action plugin error handling structure.
+   * Identifier hashes of the audit rows written for an action.
    */
-  public function testActionErrorHandling(): void {
-    $action_manager = \Drupal::service('plugin.manager.action');
-
-    // All actions should extend AabenFormsActionBase which provides error handling.
-    $actions = [
-      'aabenforms_mitid_validate',
-      'aabenforms_cpr_lookup',
-      'aabenforms_cvr_lookup',
-      'aabenforms_audit_log',
-    ];
-
-    foreach ($actions as $action_id) {
-      $action = $action_manager->createInstance($action_id, []);
-      $this->assertInstanceOf(
-            '\Drupal\aabenforms_workflows\Plugin\Action\AabenFormsActionBase',
-            $action,
-            "Action {$action_id} extends AabenFormsActionBase"
-        );
-    }
-  }
-
-  /**
-   * Tests action logging integration.
-   */
-  public function testActionLogging(): void {
-    $action_manager = \Drupal::service('plugin.manager.action');
-    $action = $action_manager->createInstance('aabenforms_cpr_lookup', []);
-
-    // Verify logger is available via reflection.
-    $reflection = new \ReflectionClass($action);
-    $property = $reflection->getProperty('logger');
-    $property->setAccessible(TRUE);
-    $logger = $property->getValue($action);
-
-    $this->assertNotNull($logger, 'Action has logger instance');
-  }
-
-  /**
-   * Tests workflow services are available.
-   */
-  public function testWorkflowServicesAvailable(): void {
-    // Verify core services needed for workflows.
-    $this->assertTrue(\Drupal::hasService('aabenforms_core.serviceplatformen_client'), 'Serviceplatformen client available');
-    $this->assertTrue(\Drupal::hasService('aabenforms_core.audit_logger'), 'Audit logger available');
-
-    // Verify MitID services.
-    if (\Drupal::moduleHandler()->moduleExists('aabenforms_mitid')) {
-      $this->assertTrue(\Drupal::hasService('aabenforms_mitid.session_manager'), 'MitID session manager available');
-      $this->assertTrue(\Drupal::hasService('aabenforms_mitid.cpr_extractor'), 'MitID CPR extractor available');
-    }
+  protected function auditRows(string $action): array {
+    return \Drupal::database()->select('aabenforms_audit_log', 'a')
+      ->fields('a', ['identifier_hash'])
+      ->condition('action', $action)
+      ->execute()
+      ->fetchCol();
   }
 
 }

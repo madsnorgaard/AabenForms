@@ -440,6 +440,29 @@ XML;
   }
 
   /**
+   * External entities in an imported file are never read into the template.
+   *
+   * @covers ::importTemplate
+   * @covers ::loadTemplate
+   */
+  public function testImportedExternalEntityIsNotExpanded(): void {
+    $secret = $this->testTemplateDir . '/workflows/secret.bpmn';
+    file_put_contents($secret, 'SECRET-FILE-CONTENT');
+    $upload = $this->testTemplateDir . '/workflows/upload.bpmn';
+    $xml = $this->generateBpmnXml('evil', 'Evil', 'text &xxe;');
+    file_put_contents($upload, str_replace('<bpmn:definitions', '<!DOCTYPE d [<!ENTITY xxe SYSTEM "file://' . $secret . '">]><bpmn:definitions', $xml));
+    $this->fileSystem->method('copy')->willReturnCallback(static fn ($from, $to) => copy($from, $to) ? $to : FALSE);
+
+    $this->assertTrue($this->templateManager->importTemplate($upload, 'evil'));
+
+    $loaded = $this->templateManager->loadTemplate('evil');
+    $loaded->registerXPathNamespace('bpmn', 'http://www.omg.org/spec/BPMN/20100524/MODEL');
+    $documentation = (string) $loaded->xpath('//bpmn:documentation')[0];
+    $this->assertStringStartsWith('text', $documentation);
+    $this->assertStringNotContainsString('SECRET-FILE-CONTENT', $documentation . $loaded->asXML());
+  }
+
+  /**
    * Tests exportTemplate returns file path.
    *
    * @covers ::exportTemplate
