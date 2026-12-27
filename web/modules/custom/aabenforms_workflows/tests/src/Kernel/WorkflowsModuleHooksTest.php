@@ -7,6 +7,7 @@ namespace Drupal\Tests\aabenforms_workflows\Kernel;
 use Drupal\Core\Session\UserSession;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\eca\Entity\Eca;
+use Drupal\user\Entity\Role;
 
 /**
  * Tests the cron, entity and operation hooks in aabenforms_workflows.module.
@@ -92,11 +93,17 @@ class WorkflowsModuleHooksTest extends KernelTestBase {
     $flow = $this->createFlow('flow');
     $operations = fn (): array => $this->container->get('module_handler')->invoke('aabenforms_workflows', 'entity_operation', [$flow]);
 
-    $this->container->get('current_user')->setAccount(new UserSession(['uid' => 2]));
+    foreach (['viewer' => 'access content', 'editor' => 'administer workflows'] as $role => $permission) {
+      Role::create(['id' => $role, 'label' => $role, 'permissions' => [$permission]])->save();
+    }
+
+    $this->container->get('current_user')->setAccount(new UserSession(['uid' => 2, 'roles' => ['viewer']]));
     $this->assertSame([], $operations());
 
-    $this->container->get('current_user')->setAccount(new UserSession(['uid' => 1]));
-    $this->assertSame(['eca' => 'flow'], $operations()['flow_diagram']['url']->getRouteParameters());
+    $this->container->get('current_user')->setAccount(new UserSession(['uid' => 3, 'roles' => ['editor']]));
+    $url = $operations()['flow_diagram']['url'];
+    $this->assertSame(['eca' => 'flow'], $url->getRouteParameters());
+    $this->assertTrue($url->access());
   }
 
   /**

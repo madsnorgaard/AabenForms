@@ -66,6 +66,12 @@ class VerifyAppealOwnershipActionTest extends WorkflowActionKernelTestBase {
         ['cpr' => self::FREJA_CPR, 'name' => 'Freja', 'basis' => 'fuldmagt', 'scopes' => ['klage']],
       ],
     ]);
+    $sessions->storeSession('wf_other_scope', [
+      'cpr' => self::LARS_CPR,
+      'representations' => [
+        ['cpr' => self::FREJA_CPR, 'name' => 'Freja', 'basis' => 'fuldmagt', 'scopes' => ['friplads']],
+      ],
+    ]);
   }
 
   /**
@@ -87,6 +93,7 @@ class VerifyAppealOwnershipActionTest extends WorkflowActionKernelTestBase {
     return [
       'the applicant' => ['wf_freja', TRUE],
       'a representative' => ['wf_representative', TRUE],
+      'a representative in other matters' => ['wf_other_scope', FALSE],
       'someone else' => ['wf_lars', FALSE],
       'an unknown session' => ['wf_unknown', FALSE],
       'no session' => ['', FALSE],
