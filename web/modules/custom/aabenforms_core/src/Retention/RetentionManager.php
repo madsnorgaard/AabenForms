@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\aabenforms_core\Retention;
 
+use Drupal\aabenforms_case\Service\CaseLookup;
 use Drupal\aabenforms_core\Service\AuditLogger;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
@@ -12,6 +13,7 @@ use Drupal\Core\Database\Statement\FetchAs;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Lock\LockBackendInterface;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
+use Drupal\webform\WebformSubmissionInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -30,7 +32,8 @@ use Psr\Log\LoggerInterface;
  * audit row (no personal data in its context):
  * - the aabenforms_case entity with every revision,
  * - every submission linked to it (submission_ref on any revision, or a
- *   case_id element pointing at it, as the klage form does) and their data,
+ *   case_id element pointing at it from the case's own subject, as the klage
+ *   form does) and their data,
  * - the aabenforms_trace rows for those submissions and the case,
  * - the letter body, MeMo XML and recipient hash of the Digital Post log
  *   rows the case sent (the row itself stays: idempotency and receipts
@@ -89,6 +92,7 @@ class RetentionManager {
     protected readonly LegalHoldStore $legalHolds,
     protected readonly LockBackendInterface $lock,
     LoggerChannelFactoryInterface $loggerFactory,
+    protected readonly ?CaseLookup $caseLookup = NULL,
   ) {
     $this->logger = $loggerFactory->get('aabenforms_retention');
   }
@@ -644,7 +648,7 @@ class RetentionManager {
         ->condition('d.value', (string) $caseId)
         ->execute()
         ->fetchCol();
-      $sids = array_merge($sids, $byElement);
+      $sids = array_merge($sids, array_filter($byElement, fn ($sid): bool => $this->isFromCaseSubject((int) $sid, $caseId)));
     }
     $sids = array_values(array_unique(array_map('intval', $sids)));
     // Keep only submissions that still exist.
@@ -675,8 +679,24 @@ class RetentionManager {
     if ($caseId !== FALSE) {
       return (int) $caseId;
     }
-    $referencing = $this->submissionsReferencingExistingCases([$sid]);
-    return $referencing[$sid] ?? NULL;
+    $referenced = $this->submissionsReferencingExistingCases([$sid])[$sid] ?? NULL;
+    return $referenced !== NULL && $this->isFromCaseSubject($sid, $referenced) ? $referenced : NULL;
+  }
+
+  /**
+   * Whether the applicant of a submission is the subject of the case.
+   *
+   * The case_id element holds what the submitter typed, so it ties the two
+   * together only when both concern the same person.
+   */
+  protected function isFromCaseSubject(int $sid, int $caseId): bool {
+    $submission = $this->entityTypeManager->getStorage('webform_submission')->load($sid);
+    $hash = $submission instanceof WebformSubmissionInterface ? $this->caseLookup?->subjectHashFromSubmission($submission) : NULL;
+    return $hash !== NULL && $this->database->select('aabenforms_case', 'c')
+      ->fields('c', ['subject_cpr_hash'])
+      ->condition('c.id', $caseId)
+      ->execute()
+      ->fetchField() === $hash;
   }
 
   /**

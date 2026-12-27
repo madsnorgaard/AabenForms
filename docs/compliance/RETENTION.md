@@ -32,7 +32,7 @@ En indsendelse, der aldrig blev til en sag, slettes efter en kortere frist.
 | Data | Hvad sker der | Hvornår |
 |---|---|---|
 | Sagen (`aabenforms_case`) med alle revisioner | Slettes helt | `default_days_after_close` dage efter lukning (eller formularens egen frist) |
-| Indsendelser knyttet til sagen (via `submission_ref` på en hvilken som helst revision, eller via et `case_id`-felt som på klageformularen) og deres feltdata, inkl. krypteret CPR og uploadede filer | Slettes helt | Sammen med sagen |
+| Indsendelser knyttet til sagen (via `submission_ref` på en hvilken som helst revision, eller via et `case_id`-felt som på klageformularen, når ansøgeren er sagens part) og deres feltdata, inkl. krypteret CPR og uploadede filer | Slettes helt | Sammen med sagen |
 | Sporingsrækker (`aabenforms_trace`) for sagen og dens indsendelser | Slettes | Sammen med sagen |
 | Digital Post-log for breve sagen har sendt (via `digital_post_tx`) | Brevtekst, MeMo-XML (indeholder modtagerens CPR i klartekst), transportsvar, emne og modtager-hash fjernes. Rækken bevares med transaktions-id, status og kvitteringsfelter, fordi idempotens og leveringskvitteringer slår op på den | Sammen med sagen |
 | Øvrige Digital Post-logrækker | Redigeres som ovenfor | `digital_post_log_days` dage efter afsendelse, uanset sag (loggen har ingen sagskolonne) |
@@ -50,7 +50,7 @@ Undtagelser, der altid bevares uanset alder:
 - **Indsendelser uden sag, der afventer en afgørelse**: hvor `caseworker_status`,
   `consent_status` eller `parent<N>_status` har værdien `pending`, `afventer`,
   `awaiting` eller `in_progress`. Myndigheden skal stadig handle på dem.
-- **En klage, hvis `case_id` peger på en eksisterende sag**, følger sagen.
+- **En klage fra sagens part, hvis `case_id` peger på en eksisterende sag**, følger sagen.
 
 ## Konfiguration
 
