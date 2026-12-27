@@ -3,7 +3,6 @@
 namespace Drupal\Tests\aabenforms_nemlogin\Unit\Service;
 
 use Drupal\aabenforms_core\Identity\SessionManagerInterface;
-use Drupal\aabenforms_core\Identity\VerifiedIdentity;
 use Drupal\aabenforms_nemlogin\Service\NemloginSamlAuthenticator;
 use Drupal\aabenforms_nemlogin\Service\NemloginSettingsBuilder;
 use Drupal\Core\Config\ConfigFactoryInterface;

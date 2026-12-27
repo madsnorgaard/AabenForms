@@ -63,7 +63,7 @@ class ReadinessController extends ControllerBase {
     [
       'MitID / NemLog-in', 'OIDC', 'live-capable',
       'OIDC crypto is production-grade, but a production KOMMUNE login is OIOSAML 3 (SAML) via '
-      . 'NemLog-in, not OIDC; the OIDC rail is demo/private-sector (#79)',
+        . 'NemLog-in, not OIDC; the OIDC rail is demo/private-sector (#79)',
     ],
     [
       'CPR person lookup', 'SF1520', 'mock',
@@ -84,12 +84,12 @@ class ReadinessController extends ControllerBase {
     [
       'Adressevælger (DAR)', '-', 'live-capable',
       'Autocomplete proxy plus server-side verification: a submitted address id is looked up in DAR and the '
-      . 'register\'s values are stored (#80). Runs on the shared public token until KDS user management launches',
+        . 'register\'s values are stored (#80). Runs on the shared public token until KDS user management launches',
     ],
     [
       'Datafordeler property data', 'GraphQL', 'mock',
       'DAR -> Matriklen -> BBR chain over flexible/v1 is built (#80) but has never run against the live service: '
-      . 'needs an API key, then a check of the queries against the schema. Demo data until then',
+        . 'needs an API key, then a check of the queries against the schema. Demo data until then',
     ],
     [
       'Beskedfordeler receipts', 'SF1461/62', 'mock',
@@ -108,23 +108,23 @@ class ReadinessController extends ControllerBase {
     [
       'Production kommune login needs OIOSAML 3', 'high',
       'The OIDC/MitID rail is demo/private-sector. A real kommune citizen login is OIOSAML 3 (SAML) '
-      . 'via NemLog-in at NSIS Substantial; needs the aabenforms_nemlogin SP + broker registration (#79).',
+        . 'via NemLog-in at NSIS Substantial; needs the aabenforms_nemlogin SP + broker registration (#79).',
     ],
     [
       'JSON:API and MitID routes are unthrottled', 'high',
       'The webform submit endpoint is flood-controlled, but JSON:API and the MitID session '
-      . 'endpoints have no rate limit, leaving enumeration and cost-amplification open (#142).',
+        . 'endpoints have no rate limit, leaving enumeration and cost-amplification open (#142).',
     ],
     [
       'MitID session capability travels in the URL', 'medium',
       'The session id rides the redirect as a query parameter (browser history, Referer, proxy '
-      . 'logs) and the session endpoint trusts the bearer alone within its 15-minute TTL; needs a '
-      . 'one-time exchange or HTTPOnly cookie, coordinated with the frontend (#156).',
+        . 'logs) and the session endpoint trusts the bearer alone within its 15-minute TTL; needs a '
+        . 'one-time exchange or HTTPOnly cookie, coordinated with the frontend (#156).',
     ],
     [
       'Government transports run on mock rails', 'medium',
       'CPR/CVR (SF1520/1530), Digital Post cert + idempotency, SF2900, SF1470, ESDH and '
-      . 'eIndkomst need OCES3 certs + a serviceaftale to go live (#76, #73, #85, #86).',
+        . 'eIndkomst need OCES3 certs + a serviceaftale to go live (#76, #73, #85, #86).',
     ],
   ];
 
