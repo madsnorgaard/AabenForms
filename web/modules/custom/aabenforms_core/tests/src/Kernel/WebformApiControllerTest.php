@@ -29,8 +29,7 @@ class WebformApiControllerTest extends KernelTestBase {
   /**
    * {@inheritdoc}
    *
-   * Without aabenforms_webform: its address element class does not load with
-   * the installed webform release, and the controller only reads '#type'.
+   * Without aabenforms_webform: the controller only reads '#type'.
    */
   protected static $modules = [
     'system',
