@@ -6,7 +6,6 @@ namespace Drupal\aabenforms_core\Identity;
 
 use Drupal\aabenforms_core\Exception\SubmissionIntegrityException;
 use Drupal\aabenforms_core\Family\FamilyRelationsLookupInterface;
-use Drupal\aabenforms_core\Identity\Representation;
 use Drupal\aabenforms_core\Service\AuditLogger;
 use Drupal\aabenforms_core\Service\CprAccess;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;

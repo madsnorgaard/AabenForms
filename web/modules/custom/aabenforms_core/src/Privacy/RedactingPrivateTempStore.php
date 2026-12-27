@@ -13,7 +13,7 @@ use Drupal\Core\TempStore\PrivateTempStore;
  */
 class RedactingPrivateTempStore extends PrivateTempStore {
 
-  use RedactsDebuggerPayloads;
+  use RedactsDebuggerPayloadsTrait;
 
   /**
    * {@inheritdoc}

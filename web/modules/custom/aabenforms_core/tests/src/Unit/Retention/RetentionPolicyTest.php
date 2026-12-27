@@ -53,9 +53,9 @@ class RetentionPolicyTest extends UnitTestCase {
   public function testWebformOverrides(): void {
     $policy = $this->defaults([
       'webforms' => [
-      ['id' => 'byggesag', 'days_after_close' => 3650, 'unlinked_submission_days' => NULL],
-      ['id' => 'kontakt', 'days_after_close' => NULL, 'unlinked_submission_days' => 7],
-      ['id' => '', 'days_after_close' => 1],
+        ['id' => 'byggesag', 'days_after_close' => 3650, 'unlinked_submission_days' => NULL],
+        ['id' => 'kontakt', 'days_after_close' => NULL, 'unlinked_submission_days' => 7],
+        ['id' => '', 'days_after_close' => 1],
       ],
     ]);
     $this->assertSame(3650, $policy->daysAfterClose('byggesag'));
@@ -112,8 +112,8 @@ class RetentionPolicyTest extends UnitTestCase {
   public function testEarliestCutoffs(): void {
     $policy = $this->defaults([
       'webforms' => [
-      ['id' => 'a', 'days_after_close' => 30, 'unlinked_submission_days' => 0],
-      ['id' => 'b', 'days_after_close' => 0, 'unlinked_submission_days' => 14],
+        ['id' => 'a', 'days_after_close' => 30, 'unlinked_submission_days' => 0],
+        ['id' => 'b', 'days_after_close' => 0, 'unlinked_submission_days' => 14],
       ],
     ]);
     $this->assertSame(self::NOW - 30 * RetentionPolicy::DAY, $policy->earliestCaseCutoff(self::NOW));
