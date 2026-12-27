@@ -114,6 +114,9 @@ class TenantDataIsolationTest extends KernelTestBase {
       $this->assertTrue($submissions['odense']->access($operation, $worker), $operation);
       $this->assertFalse($submissions['aarhus']->access($operation, $worker), $operation);
     }
+    $this->container->get('current_user')->setAccount($worker);
+    $ids = $this->container->get('entity_type.manager')->getStorage('webform_submission')->getQuery()->accessCheck(TRUE)->execute();
+    $this->assertEquals([$submissions['odense']->id()], array_values($ids));
 
     // Editing a record from another host does not move it to that tenant.
     $submissions['aarhus']->setSticky(TRUE)->save();

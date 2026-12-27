@@ -161,6 +161,12 @@ class TenantUserBindingTest extends KernelTestBase {
     $admin = $this->createUser(['administer aabenforms_case']);
     $admin->set('field_domain_access', ['aarhus'])->save();
     [$caseA] = $this->seedTwoCases();
+    // Without an owner the case itself refuses nobody; only the route does.
+    $this->container->get('database')->update('aabenforms_case')
+      ->fields(['tenant_id' => ''])
+      ->condition('id', $caseA->id())
+      ->execute();
+    $this->container->get('entity_type.manager')->getStorage('aabenforms_case')->resetCache();
     $access = $this->container->get('access_manager');
     $pages = [
       'entity.aabenforms_case.collection' => [],
