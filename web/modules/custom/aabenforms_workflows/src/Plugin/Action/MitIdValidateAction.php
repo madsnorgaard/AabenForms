@@ -236,6 +236,19 @@ class MitIdValidateAction extends AabenFormsActionBase {
       '#required' => TRUE,
     ];
 
+    $form['required_assurance_level'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Required assurance level'),
+      '#description' => $this->t('Lowest NSIS level the session must have. The level required at login always applies.'),
+      '#options' => [
+        '' => $this->t('Same as login'),
+        'low' => $this->t('Low'),
+        'substantial' => $this->t('Substantial'),
+        'high' => $this->t('High'),
+      ],
+      '#default_value' => $this->configuration['required_assurance_level'],
+    ];
+
     return parent::buildConfigurationForm($form, $form_state);
   }
 

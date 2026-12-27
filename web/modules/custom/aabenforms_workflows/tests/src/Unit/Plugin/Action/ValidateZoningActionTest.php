@@ -70,7 +70,6 @@ class ValidateZoningActionTest extends UnitTestCase {
     $this->configuration = [
       'address_field' => 'property_address',
       'construction_type_field' => 'construction_type',
-      'store_result_in' => 'zoning_validation',
     ];
 
     $this->action = new ValidateZoningAction(

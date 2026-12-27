@@ -120,6 +120,17 @@ class EnqueueDigitalPostAction extends AabenFormsActionBase {
       '#default_value' => $this->configuration['body_template'],
       '#required' => TRUE,
     ];
+    $form['type'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Delivery type'),
+      '#options' => [
+        DigitalPost::TYPE_DIGITAL_POST => $this->t('Digital Post only'),
+        DigitalPost::TYPE_AUTOMATISK_VALG => $this->t('Automatisk Valg (digital with fjernprint fallback)'),
+        DigitalPost::TYPE_FYSISK_POST => $this->t('Fysisk Post (physical mail only)'),
+        DigitalPost::TYPE_NEM_SMS => $this->t('NemSMS'),
+      ],
+      '#default_value' => $this->configuration['type'],
+    ];
     $form['case_id_token'] = [
       '#type' => 'textfield',
       '#title' => $this->t('Case id token'),

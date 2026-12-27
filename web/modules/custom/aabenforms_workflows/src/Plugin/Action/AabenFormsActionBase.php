@@ -5,9 +5,10 @@ namespace Drupal\aabenforms_workflows\Plugin\Action;
 use Drupal\aabenforms_core\Service\WorkflowExecutionCollector;
 use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Access\AccessResultInterface;
+use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\Session\AccountInterface;
-use Drupal\eca\Plugin\Action\ActionBase;
+use Drupal\eca\Plugin\Action\ConfigurableActionBase;
 use Drupal\webform\WebformSubmissionInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
@@ -20,7 +21,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * - Token support
  * - Audit logging integration.
  */
-abstract class AabenFormsActionBase extends ActionBase implements ContainerFactoryPluginInterface {
+abstract class AabenFormsActionBase extends ConfigurableActionBase implements ContainerFactoryPluginInterface {
 
   /**
    * Collects workflow execution steps for the API response.
@@ -64,6 +65,20 @@ abstract class AabenFormsActionBase extends ActionBase implements ContainerFacto
   public function access($object, ?AccountInterface $account = NULL, $return_as_object = FALSE): AccessResultInterface|bool {
     $result = AccessResult::allowed();
     return $return_as_object ? $result : $result->isAllowed();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function submitConfigurationForm(array &$form, FormStateInterface $form_state): void {
+    foreach ($this->defaultConfiguration() as $key => $default) {
+      if ($form_state->hasValue($key)) {
+        $value = $form_state->getValue($key);
+        settype($value, gettype($default));
+        $this->configuration[$key] = $value;
+      }
+    }
+    parent::submitConfigurationForm($form, $form_state);
   }
 
   /**
