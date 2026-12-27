@@ -680,4 +680,106 @@ XML;
     );
   }
 
+  /**
+   * Parallel branches all run, and their shared next step is emitted once.
+   *
+   * @covers ::walkBpmnNode
+   */
+  public function testParallelBranchesShareTheJoinTask(): void {
+    $eca = $this->instantiateXml('<bpmn:startEvent id="S"/>
+      <bpmn:serviceTask id="Split" name="Split"/>
+      <bpmn:parallelGateway id="P1"/>
+      <bpmn:serviceTask id="Left" name="Left"/>
+      <bpmn:serviceTask id="Right" name="Right"/>
+      <bpmn:parallelGateway id="P2"/>
+      <bpmn:serviceTask id="Join" name="Join"/>
+      <bpmn:endEvent id="E"/>
+      <bpmn:sequenceFlow id="F1" sourceRef="S" targetRef="Split"/>
+      <bpmn:sequenceFlow id="F2" sourceRef="Split" targetRef="P1"/>
+      <bpmn:sequenceFlow id="F3" sourceRef="P1" targetRef="Left"/>
+      <bpmn:sequenceFlow id="F4" sourceRef="P1" targetRef="Right"/>
+      <bpmn:sequenceFlow id="F5" sourceRef="Left" targetRef="P2"/>
+      <bpmn:sequenceFlow id="F6" sourceRef="Right" targetRef="P2"/>
+      <bpmn:sequenceFlow id="F7" sourceRef="P2" targetRef="Join"/>
+      <bpmn:sequenceFlow id="F8" sourceRef="Join" targetRef="E"/>');
+
+    $this->assertSame(['start_workflow', 'action_Split', 'action_Left', 'action_Join', 'action_Right'], array_keys($eca['actions']));
+    $unconditional = static fn (string ...$ids) => array_map(static fn ($id) => ['id' => $id, 'condition' => ''], $ids);
+    $this->assertSame($unconditional('action_Left', 'action_Right'), $eca['actions']['action_Split']['successors']);
+    $this->assertSame($unconditional('action_Join'), $eca['actions']['action_Left']['successors']);
+    $this->assertSame($unconditional('action_Join'), $eca['actions']['action_Right']['successors']);
+  }
+
+  /**
+   * A gateway that names no token waits; it never runs its branches unasked.
+   *
+   * @covers ::walkBpmnNode
+   */
+  public function testGatewayWithoutTokenWaits(): void {
+    $eca = $this->instantiateXml('<bpmn:startEvent id="S"/>
+      <bpmn:serviceTask id="Decide" name="Decide"/>
+      <bpmn:exclusiveGateway id="G"/>
+      <bpmn:serviceTask id="Approve" name="Approve"/>
+      <bpmn:endEvent id="E"/>
+      <bpmn:sequenceFlow id="F1" sourceRef="S" targetRef="Decide"/>
+      <bpmn:sequenceFlow id="F2" sourceRef="Decide" targetRef="G"/>
+      <bpmn:sequenceFlow id="F3" name="Yes" sourceRef="G" targetRef="Approve"/>
+      <bpmn:sequenceFlow id="F4" sourceRef="Approve" targetRef="E"/>');
+
+    $condition = $eca['actions']['action_Decide']['successors'][0]['condition'];
+    $this->assertSame('[G_decision]', $eca['conditions'][$condition]['configuration']['left']);
+    $this->assertSame('Yes', $eca['conditions'][$condition]['configuration']['right']);
+  }
+
+  /**
+   * A flow that sends the case back to an earlier step can be built.
+   *
+   * @covers ::walkBpmnNode
+   */
+  public function testLoopBackToEarlierTask(): void {
+    $eca = $this->instantiateXml('<bpmn:startEvent id="S"/>
+      <bpmn:serviceTask id="Fix" name="Fix"/>
+      <bpmn:serviceTask id="Review" name="Review"/>
+      <bpmn:exclusiveGateway id="G"/>
+      <bpmn:serviceTask id="Done" name="Done"/>
+      <bpmn:sequenceFlow id="F1" sourceRef="S" targetRef="Fix"/>
+      <bpmn:sequenceFlow id="F2" sourceRef="Fix" targetRef="Review"/>
+      <bpmn:sequenceFlow id="F3" sourceRef="Review" targetRef="G"/>
+      <bpmn:sequenceFlow id="F4" name="retry" sourceRef="G" targetRef="Fix"/>
+      <bpmn:sequenceFlow id="F5" name="ok" sourceRef="G" targetRef="Done"/>');
+    $this->assertSame([
+      ['id' => 'action_Fix', 'condition' => 'gate_G_retry'],
+      ['id' => 'action_Done', 'condition' => 'gate_G_ok'],
+    ], $eca['actions']['action_Review']['successors']);
+  }
+
+  /**
+   * Descriptive pools (isExecutable="false") produce no actions.
+   *
+   * @covers ::buildEcaActions
+   */
+  public function testNonExecutableProcessIsIgnored(): void {
+    $eca = $this->instantiateXml('<bpmn:startEvent id="S"/>
+      <bpmn:serviceTask id="Real" name="Real"/>
+      <bpmn:sequenceFlow id="F1" sourceRef="S" targetRef="Real"/>
+    </bpmn:process>
+    <bpmn:process id="later" isExecutable="false">
+      <bpmn:startEvent id="S2"/>
+      <bpmn:serviceTask id="Later" name="Later"/>
+      <bpmn:sequenceFlow id="F2" sourceRef="S2" targetRef="Later"/>');
+    $this->assertSame(['start_workflow', 'action_Real'], array_keys($eca['actions']));
+  }
+
+  /**
+   * Instantiates a process body and returns the stored flow.
+   */
+  protected function instantiateXml(string $body): array {
+    $xml = '<?xml version="1.0"?>
+      <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d" targetNamespace="http://aabenforms.dk/bpmn">
+      <bpmn:process id="p" isExecutable="true">' . $body . '</bpmn:process></bpmn:definitions>';
+    $result = $this->instantiator->instantiate('contact_form', $this->contactFormConfig(), $xml);
+    $this->assertTrue($result['success'], $result['message']);
+    return $this->config('eca.eca.' . $result['workflow_id'])->getRawData();
+  }
+
 }
