@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Drupal\Tests\aabenforms_core\Kernel;
 
 use Drupal\Core\Form\FormState;
+use Drupal\Core\Routing\RouteObjectInterface;
 use Drupal\Core\Url;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Route;
 
 /**
  * Tests route access, the login redirects and the audit log purge on cron.
@@ -129,6 +131,15 @@ class CoreHooksTest extends KernelTestBase {
       $this->assertSame($expected ? '/admin/aabenforms' : ($query['destination'] ?? NULL), $request->query->get('destination'));
       $this->container->get('request_stack')->pop();
     }
+
+    // A password reset must reach its own form, not the dashboard.
+    $request = Request::create('/user/reset/2/1/x/login');
+    $request->attributes->set(RouteObjectInterface::ROUTE_NAME, 'user.reset.login');
+    $request->attributes->set(RouteObjectInterface::ROUTE_OBJECT, new Route('/user/reset/{uid}/{timestamp}/{hash}/login'));
+    $this->container->get('request_stack')->push($request);
+    aabenforms_core_user_login($admin);
+    $this->container->get('request_stack')->pop();
+    $this->assertFalse($request->query->has('destination'));
   }
 
 }

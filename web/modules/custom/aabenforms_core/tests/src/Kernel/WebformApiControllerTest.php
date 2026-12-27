@@ -338,6 +338,17 @@ class WebformApiControllerTest extends KernelTestBase {
   }
 
   /**
+   * A seeded demo session never puts its CPR on a submission.
+   */
+  public function testDemoSessionDoesNotFillTheApplicant(): void {
+    $this->container->get('aabenforms_mitid.session_manager')
+      ->storeSession(self::WORKFLOW_ID, ['cpr' => self::FREJA_CPR, 'demo_seeded' => TRUE]);
+
+    $this->assertSame(201, $this->submit('ansoegning', self::payload(['note' => 'x'], self::WORKFLOW_ID))[0]);
+    $this->assertSame([['note' => 'x']], array_values($this->stored()));
+  }
+
+  /**
    * An unknown address is a field error, an outage a retry; neither is saved.
    */
   public function testUnconfirmedAddressIsNotSaved(): void {
