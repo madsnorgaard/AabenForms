@@ -248,6 +248,7 @@ class SendReminderActionTest extends UnitTestCase {
 
     $this->smsService->expects($this->once())
       ->method('sendSms')
+      ->with('+4512345678', "Dette er en påmindelse om din aftale den $pastDate.")
       ->willReturn([
         'status' => 'sent',
         'message_id' => 'SMS-REMINDER-123',
@@ -267,7 +268,7 @@ class SendReminderActionTest extends UnitTestCase {
    * @covers ::execute
    */
   public function testDelayCalculation(): void {
-    $eventDate = date('Y-m-d', strtotime('+10 days'));
+    $eventDate = '2099-06-15';
 
     $submissionData = [
       'ceremony_date' => $eventDate,
@@ -280,14 +281,19 @@ class SendReminderActionTest extends UnitTestCase {
     $configuration = $this->configuration;
     $configuration['delay_days'] = '3';
 
-    $this->submission->expects($this->atLeastOnce())
-      ->method('setElementData');
+    $writes = [];
+    $this->submission->method('setElementData')
+      ->willReturnCallback(function ($key, $value) use (&$writes) {
+        $writes[$key] = $value;
+      });
 
     $this->submission->expects($this->once())
       ->method('save');
 
     $actionMock = $this->createActionMock($this->submission, $configuration);
     $actionMock->execute($this->submission);
+
+    $this->assertSame('2099-06-12', $writes['reminder_send_date']);
   }
 
   /**

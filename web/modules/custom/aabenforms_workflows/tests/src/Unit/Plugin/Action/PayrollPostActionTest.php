@@ -141,4 +141,38 @@ class PayrollPostActionTest extends UnitTestCase {
     $this->assertSame('AMOUNT_EXCEEDS_POLICY', $this->tokenStorage['payroll_result']['reason_code']);
   }
 
+  /**
+   * The amount reaches payroll in øre, up to and including the limit.
+   *
+   * @dataProvider allowedAmounts
+   * @covers ::execute
+   */
+  public function testAmountIsForwardedInOere(string $amount, int $limit, int $expected): void {
+    $this->tokenStorage['amount'] = $amount;
+    $this->orgChart->method('tierLimitCents')->willReturn($limit);
+    $this->payroll->expects($this->once())
+      ->method('forward')
+      ->with('E1001', 'mileage_expense', $expected)
+      ->willReturn([
+        'status' => PayrollService::STATUS_SUCCESS,
+        'transaction_id' => 'TX1',
+        'reason_code' => '',
+        'message' => 'ok',
+      ]);
+    $this->action->execute();
+  }
+
+  /**
+   * Data provider for testAmountIsForwardedInOere().
+   */
+  public static function allowedAmounts(): array {
+    return [
+      'decimal comma' => ['250,75', 500000, 25075],
+      'decimal point' => ['250.75', 500000, 25075],
+      'binary rounding' => ['1.15', 500000, 115],
+      'exactly the limit' => ['5000', 500000, 500000],
+      'no limit configured' => ['6000', 0, 600000],
+    ];
+  }
+
 }
