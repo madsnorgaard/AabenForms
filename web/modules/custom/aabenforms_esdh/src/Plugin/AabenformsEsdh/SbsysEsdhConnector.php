@@ -9,7 +9,6 @@ use Drupal\aabenforms_esdh\Attribute\EsdhConnector;
 use Drupal\aabenforms_esdh\EsdhConnectorBase;
 use Drupal\aabenforms_esdh\Model\EsdhResult;
 use Drupal\Core\Config\ConfigFactoryInterface;
-use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\key\KeyRepositoryInterface;

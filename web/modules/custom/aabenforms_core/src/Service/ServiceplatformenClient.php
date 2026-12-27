@@ -372,7 +372,7 @@ class ServiceplatformenClient {
    *   The SOAP XML envelope.
    */
   protected function buildSoapEnvelope(string $service, string $operation, array $params): string {
-    return match($service) {
+    return match ($service) {
       'SF1520' => $this->buildSf1520Envelope($operation, $params),
       'SF1530' => $this->buildSf1530Envelope($operation, $params),
       'SF1601' => $this->buildSf1601Envelope($operation, $params),

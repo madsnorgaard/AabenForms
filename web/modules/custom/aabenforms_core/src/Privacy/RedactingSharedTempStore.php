@@ -14,7 +14,7 @@ use Drupal\Core\TempStore\SharedTempStore;
  */
 class RedactingSharedTempStore extends SharedTempStore {
 
-  use RedactsDebuggerPayloads;
+  use RedactsDebuggerPayloadsTrait;
 
   /**
    * {@inheritdoc}
