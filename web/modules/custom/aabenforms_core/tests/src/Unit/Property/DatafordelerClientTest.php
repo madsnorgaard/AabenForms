@@ -164,4 +164,30 @@ class DatafordelerClientTest extends UnitTestCase {
     $client->nodes('DAR_Husnummer', 'id_lokalId', self::ID, ['id_lokalId']);
   }
 
+  /**
+   * An answer without usable nodes is a failure, not "no such property".
+   *
+   * @covers ::nodes
+   * @dataProvider unusableAnswers
+   */
+  public function testUnusableAnswerIsAnError(Response $response): void {
+    $client = $this->client([$response]);
+
+    $this->expectException(DatafordelerException::class);
+    $client->nodes('DAR_Husnummer', 'id_lokalId', self::ID, ['id_lokalId']);
+  }
+
+  /**
+   * Answers that say nothing about the property.
+   */
+  public static function unusableAnswers(): array {
+    return [
+      'not json' => [new Response(200, [], '<html>')],
+      'no data' => [new Response(200, [], '{"data":null}')],
+      'entity missing' => [new Response(200, [], '{"data":{}}')],
+      'nodes not a list' => [new Response(200, [], '{"data":{"DAR_Husnummer":{"nodes":null}}}')],
+      'data with an error status' => [new Response(503, [], '{"data":{"DAR_Husnummer":{"nodes":[]}}}')],
+    ];
+  }
+
 }

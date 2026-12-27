@@ -215,4 +215,18 @@ class DatafordelerPropertyLookupTest extends UnitTestCase {
     $this->assertSame([], $this->calls);
   }
 
+  /**
+   * A parcel that is missing or unnamed is "none", not a blank record.
+   *
+   * @covers ::forHusnummer
+   */
+  public function testParcelWithoutMatrikelnummerIsNull(): void {
+    foreach ([[], [['id_lokalId' => '2534589', 'matrikelnummer' => '']]] as $parcel) {
+      $lookup = $this->lookup(['MAT_Jordstykke' => $parcel] + self::fullChain());
+
+      $this->assertNull($lookup->forHusnummer(self::HUSNUMMER_ID));
+      $this->assertSame(['DAR_Husnummer', 'MAT_Jordstykke'], array_column($this->calls, 0));
+    }
+  }
+
 }
