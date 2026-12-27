@@ -252,4 +252,37 @@ class WorkflowTemplateWizardTest extends KernelTestBase {
     $this->assertSame(['Med e-mailfelt'], array_column($this->instances(), 'label'));
   }
 
+  /**
+   * Choosing another template starts over with that template's diagram.
+   */
+  public function testChangingTemplateReplacesTheDiagram(): void {
+    $this->walkTo(3);
+    $this->press('Back');
+    $this->press('Back');
+    $this->press('Next', ['template_id' => 'building_permit']);
+    $diagram = $this->getSession()->getPage()->find('css', '#bpmn-xml-data')->getValue();
+    $this->assertStringContainsString('aabenforms_mitid_validate', $diagram);
+    $this->press('Next');
+    $this->assertSession()->fieldValueEquals('webform_id', '');
+    $this->press('Next', ['webform_id' => 'borgerhenvendelse']);
+    $this->press('Back');
+    $this->press('Next', ['applicant_email_field' => 'kontakt_mail', 'cpr_field' => 'name']);
+    $settings = ['workflow_label' => 'Byggetilladelse', 'caseworker_email' => 'sagsbehandler@example.dk'];
+    foreach (['Task_SendApproval', 'Task_SendRejection'] as $task) {
+      $settings["action_config[$task][subject]"] = 'Din ansøgning';
+      $settings["action_config[$task][body]"] = 'Vi har behandlet sagen.';
+      $settings["action_config[$task][recipient]"] = '[email]';
+    }
+    $settings['action_config[Task_CaseWorkerReview][page_title]'] = 'Byggesag';
+    $settings['action_config[Task_CaseWorkerReview][instructions]'] = 'Vurder sagen.';
+    $this->press('Next', $settings);
+    $this->press('Next');
+    $this->press('Create Workflow');
+
+    $this->assertCount(1, $instances = $this->instances());
+    $this->assertSame('building_permit', $instances[0]['template_id']);
+    $flow = $this->container->get('entity_type.manager')->getStorage('eca')->load($instances[0]['id']);
+    $this->assertContains('aabenforms_mitid_validate', array_column($flow->get('actions'), 'plugin'));
+  }
+
 }
