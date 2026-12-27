@@ -96,6 +96,8 @@ class EnqueueDigitalPostActionTest extends KernelTestBase {
     $this->assertSame(hash('sha256', 'cpr:' . self::FREJA_CPR), $letter['recipient_identifier_hash']);
     $this->assertSame('Afgørelse i sag S-2026-7', $letter['subject']);
     $this->assertSame('12345678', $letter['sender_cvr']);
+    $this->assertSame('digital', $letter['channel']);
+    $this->assertSame('<p>Se afgørelsen.</p>', json_decode($letter['payload'], TRUE)['body']);
     $case = $this->container->get('entity_type.manager')->getStorage('aabenforms_case')->loadUnchanged($case->id());
     $this->assertSame($letter['transaction_id'], $case->get('digital_post_tx')->value);
   }
