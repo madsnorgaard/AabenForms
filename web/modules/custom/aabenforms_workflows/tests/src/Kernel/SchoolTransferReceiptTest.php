@@ -12,6 +12,8 @@ use Drupal\Core\Form\FormState;
 use Drupal\Core\Serialization\Yaml;
 use Drupal\Core\Session\UserSession;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\HttpKernelUiHelperTrait;
+use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\encrypt\Entity\EncryptionProfile;
 use Drupal\key\Entity\Key;
 use Drupal\webform\Entity\Webform;
@@ -25,6 +27,9 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  * @group aabenforms_workflows
  */
 class SchoolTransferReceiptTest extends KernelTestBase {
+
+  use HttpKernelUiHelperTrait;
+  use UserCreationTrait;
 
   /**
    * {@inheritdoc}
@@ -297,6 +302,101 @@ class SchoolTransferReceiptTest extends KernelTestBase {
     }
     // A list takes the first entry.
     $this->assertSame('https://a.example', (new FrontendUrl('https://a.example, https://b.example'))->origin());
+  }
+
+  /**
+   * Opens a staff page as the given account and returns the status code.
+   */
+  protected function staffPage(string $path, string $account, array $permissions = ['decide school transfer']): int {
+    $role = $this->createRole($permissions);
+    $this->container->get('current_user')->setAccount(new UserSession([
+      'uid' => 7,
+      'name' => $account,
+      'roles' => [$role],
+    ]));
+    $this->drupalGet('/sagsbehandling/skoleskift' . $path);
+    return $this->getSession()->getStatusCode();
+  }
+
+  /**
+   * The staff pages open only for the leader of the requested school.
+   */
+  public function testStaffPageAccess(): void {
+    $this->bindLeaders();
+    $case_pages = ['/' . $this->submission->id(), '/' . $this->submission->id() . '/afgjort'];
+
+    foreach (['', ...$case_pages] as $path) {
+      $this->assertSame(403, $this->staffPage($path, 'skoleleder', ['access content']), "No permission: $path");
+      $this->assertSame(200, $this->staffPage($path, 'skoleleder'), "Own school: $path");
+      $this->assertSession()->pageTextContains('Emil Nielsen Andersen');
+      foreach ([self::FREJA_CPR, self::LARS_CPR, self::EMIL_CPR] as $cpr) {
+        $this->assertSession()->responseNotContains($cpr);
+      }
+    }
+
+    $this->assertSame(200, $this->staffPage('', 'frederiksbjerg'));
+    $this->assertSession()->pageTextContains('No school transfers await a decision.');
+    foreach ($case_pages as $path) {
+      $this->assertSame(403, $this->staffPage($path, 'frederiksbjerg'), "Other school: $path");
+      $this->assertSession()->pageTextNotContains('Emil');
+    }
+
+    Webform::create([
+      'id' => 'andet',
+      'title' => 'Andet',
+      'elements' => Yaml::encode(['target_school' => ['#type' => 'textfield']]),
+    ])->save();
+    $other = WebformSubmission::create(['webform_id' => 'andet', 'data' => ['target_school' => '751104']]);
+    $other->save();
+    foreach (['/' . $other->id(), '/' . $other->id() . '/afgjort'] as $path) {
+      $this->assertSame(404, $this->staffPage($path, 'skoleleder'), "Other form: $path");
+    }
+  }
+
+  /**
+   * A transfer cannot be decided before both parents have signed.
+   */
+  public function testUnsignedTransferCannotBeDecided(): void {
+    $this->bindLeaders();
+    $this->submission->setElementData('parent2_status', 'pending')->save();
+    $this->staffPage('', 'skoleleder');
+    $this->assertSession()->pageTextNotContains('Emil');
+    $this->staffPage('/' . $this->submission->id(), 'skoleleder');
+    $this->assertSession()->pageTextContains('is not ready for a decision');
+    $this->assertSession()->buttonNotExists('Send decision');
+  }
+
+  /**
+   * The confirmation only claims a decision that is on the case.
+   */
+  public function testDecidedPageReflectsTheCase(): void {
+    $this->bindLeaders();
+    $path = '/' . $this->submission->id() . '/afgjort';
+    $this->submission->setElementData('caseworker_status', 'rejected')->save();
+    $this->staffPage($path, 'skoleleder');
+    $this->assertSession()->pageTextContains('The decision has not been registered on the case.');
+
+    $this->container->get('entity_type.manager')->getStorage('aabenforms_case')->create([
+      'title' => 'Skoleskift',
+      'case_type' => 'school_transfer',
+      'submission_ref' => $this->submission->id(),
+      'afgoerelse_type' => 'afslag',
+      'klagefrist' => gmmktime(12, 0, 0, 3, 2, 2026),
+    ])->save();
+    $this->staffPage($path, 'skoleleder');
+    $this->assertSession()->pageTextContains('The decision is registered on the case');
+    $this->assertSession()->pageTextContains('School transfer rejected');
+    $this->assertSession()->pageTextContains('2026-03-02');
+
+    // Leaving through this page ends the staff login.
+    // The form action points at the main request, so the ones left on the stack
+    // have to go.
+    while ($this->container->get('request_stack')->pop()) {
+      continue;
+    }
+    $this->drupalGet('/sagsbehandling/skoleskift' . $path);
+    $this->getSession()->getPage()->pressButton('Log out and return to the demo');
+    $this->assertTrue($this->container->get('current_user')->isAnonymous());
   }
 
   /**
