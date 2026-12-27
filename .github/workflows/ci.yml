@@ -269,6 +269,12 @@ jobs:
       - name: Commit badges
         if: github.ref == 'refs/heads/main'
         run: |
+          # A newer code commit on main has its own run, which updates the badges.
+          git fetch --depth=1 origin main
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::notice::main has moved on, skipping the badge update"
+            exit 0
+          fi
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           git add .github/badges/coverage.json .github/badges/tests.json || true
