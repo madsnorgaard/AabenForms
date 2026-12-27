@@ -47,15 +47,19 @@
   <testsuites>
     <testsuite name="unit">
       <directory>./web/modules/custom/*/tests/src/Unit</directory>
+      <directory>./web/modules/custom/*/modules/*/tests/src/Unit</directory>
     </testsuite>
     <testsuite name="kernel">
       <directory>./web/modules/custom/*/tests/src/Kernel</directory>
+      <directory>./web/modules/custom/*/modules/*/tests/src/Kernel</directory>
     </testsuite>
     <testsuite name="functional">
       <directory>./web/modules/custom/*/tests/src/Functional</directory>
+      <directory>./web/modules/custom/*/modules/*/tests/src/Functional</directory>
     </testsuite>
     <testsuite name="functional-javascript">
       <directory>./web/modules/custom/*/tests/src/FunctionalJavascript</directory>
+      <directory>./web/modules/custom/*/modules/*/tests/src/FunctionalJavascript</directory>
     </testsuite>
   </testsuites>
   <source>
@@ -65,6 +69,7 @@
     </include>
     <exclude>
       <directory>./web/modules/custom/*/tests</directory>
+      <directory>./web/modules/custom/*/modules/*/tests</directory>
     </exclude>
   </source>
 </phpunit>
