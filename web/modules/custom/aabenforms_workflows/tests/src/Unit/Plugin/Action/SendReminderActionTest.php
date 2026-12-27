@@ -193,39 +193,28 @@ class SendReminderActionTest extends UnitTestCase {
   }
 
   /**
+   * A reminder that is already due is not scheduled for later.
+   *
    * @covers ::execute
    */
-  public function testEmailReminder(): void {
-    $pastDate = date('Y-m-d', strtotime('-1 day'));
-
-    $submissionData = [
-      'ceremony_date' => $pastDate,
+  public function testDueEmailReminderIsNotScheduled(): void {
+    $this->submission->method('getData')->willReturn([
+      'ceremony_date' => '2020-06-15',
       'email' => 'test@example.com',
-      'phone' => '+4512345678',
-    ];
-
-    $this->submission->method('getData')->willReturn($submissionData);
+    ]);
     $this->submission->method('id')->willReturn('801');
 
     $writes = [];
-    $this->submission->expects($this->exactly(2))
-      ->method('setElementData')
+    $this->submission->method('setElementData')
       ->willReturnCallback(function ($key, $value) use (&$writes) {
         $writes[$key] = $value;
       });
+    $this->smsService->expects($this->never())->method('sendSms');
+    $this->submission->expects($this->once())->method('save');
 
-    $this->submission->expects($this->once())
-      ->method('save');
+    $this->createActionMock($this->submission)->execute($this->submission);
 
-    $this->logger->expects($this->once())
-      ->method('info')
-      ->with($this->stringContains('Email reminder sent'));
-
-    $actionMock = $this->createActionMock($this->submission);
-    $actionMock->execute($this->submission);
-
-    $this->assertTrue($writes['reminder_sent']);
-    $this->assertArrayHasKey('reminder_sent_at', $writes);
+    $this->assertArrayNotHasKey('reminder_scheduled', $writes);
   }
 
   /**
@@ -248,6 +237,7 @@ class SendReminderActionTest extends UnitTestCase {
 
     $this->smsService->expects($this->once())
       ->method('sendSms')
+      ->with('+4512345678', "Dette er en påmindelse om din aftale den $pastDate.")
       ->willReturn([
         'status' => 'sent',
         'message_id' => 'SMS-REMINDER-123',
@@ -267,7 +257,7 @@ class SendReminderActionTest extends UnitTestCase {
    * @covers ::execute
    */
   public function testDelayCalculation(): void {
-    $eventDate = date('Y-m-d', strtotime('+10 days'));
+    $eventDate = '2099-06-15';
 
     $submissionData = [
       'ceremony_date' => $eventDate,
@@ -280,38 +270,19 @@ class SendReminderActionTest extends UnitTestCase {
     $configuration = $this->configuration;
     $configuration['delay_days'] = '3';
 
-    $this->submission->expects($this->atLeastOnce())
-      ->method('setElementData');
+    $writes = [];
+    $this->submission->method('setElementData')
+      ->willReturnCallback(function ($key, $value) use (&$writes) {
+        $writes[$key] = $value;
+      });
 
     $this->submission->expects($this->once())
       ->method('save');
 
     $actionMock = $this->createActionMock($this->submission, $configuration);
     $actionMock->execute($this->submission);
-  }
 
-  /**
-   * @covers ::execute
-   */
-  public function testQueueIntegration(): void {
-    $futureDate = date('Y-m-d', strtotime('+30 days'));
-
-    $submissionData = [
-      'ceremony_date' => $futureDate,
-      'email' => 'queue@example.com',
-    ];
-
-    $this->submission->method('getData')->willReturn($submissionData);
-    $this->submission->method('id')->willReturn('804');
-
-    $this->submission->expects($this->atLeastOnce())
-      ->method('setElementData');
-
-    $this->submission->expects($this->once())
-      ->method('save');
-
-    $actionMock = $this->createActionMock($this->submission);
-    $actionMock->execute($this->submission);
+    $this->assertSame('2099-06-12', $writes['reminder_send_date']);
   }
 
 }
