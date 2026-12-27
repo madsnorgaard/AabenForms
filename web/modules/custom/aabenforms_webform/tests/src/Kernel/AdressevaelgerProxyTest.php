@@ -83,23 +83,18 @@ class AdressevaelgerProxyTest extends KernelTestBase {
 
   /**
    * A register failure becomes a 502 that does not reveal the token.
-   *
-   * @dataProvider failureProvider
    */
-  public function testRegisterFailure(mixed $failure): void {
-    $response = $this->controller($failure)->proxy('adresser', 'soeg', Request::create('/'));
-    $this->assertSame(502, $response->getStatusCode());
-    $this->assertStringNotContainsString('server-side-token', (string) $response->getContent());
-  }
-
-  /**
-   * Provides register failures.
-   */
-  public static function failureProvider(): array {
-    return [
-      'server error' => [new Response(500, [], 'boom')],
-      'unreachable' => [new ConnectException('timeout for ?token=server-side-token', new HttpRequest('GET', '/'))],
-    ];
+  public function testRegisterFailure(): void {
+    $controller = $this->controller(
+      new Response(500, [], 'boom'),
+      new ConnectException('timeout for ?token=server-side-token', new HttpRequest('GET', '/')),
+    );
+    foreach (['server error', 'unreachable'] as $case) {
+      $response = $controller->proxy('adresser', 'soeg', Request::create('/'));
+      $this->assertSame(502, $response->getStatusCode(), $case);
+      $this->assertStringNotContainsString('server-side-token', (string) $response->getContent());
+    }
+    $this->assertCount(2, $this->sent);
   }
 
 }
