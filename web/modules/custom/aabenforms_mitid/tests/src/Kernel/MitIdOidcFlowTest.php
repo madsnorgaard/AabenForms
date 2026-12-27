@@ -155,29 +155,19 @@ class MitIdOidcFlowTest extends KernelTestBase {
     $this->mockHandler->append(new Response(200, ['Content-Type' => 'application/json'], $tokenResponse));
 
     // STEP 3: Exchange code for tokens and create session.
-    try {
-      $sessionData = $this->oidcClient->completeFlow($authorizationCode, $workflowId, [
-        'redirect_uri' => 'https://aabenforms.ddev.site/mitid/callback',
-      ]);
+    $sessionData = $this->oidcClient->completeFlow($authorizationCode, $workflowId, [
+      'redirect_uri' => 'https://aabenforms.ddev.site/mitid/callback',
+    ]);
+    $this->assertSame('0101701234', $sessionData['cpr']);
+    $this->assertArrayHasKey('authenticated_at', $sessionData);
 
-      // Verify session data structure.
-      $this->assertArrayHasKey('cpr', $sessionData);
-      $this->assertArrayHasKey('access_token', $sessionData);
-      $this->assertArrayHasKey('id_token', $sessionData);
-      $this->assertArrayHasKey('authenticated_at', $sessionData);
-
-      // STEP 4: Verify session is stored.
-      $storedSession = $this->sessionManager->getSession($workflowId);
-      $this->assertNotNull($storedSession);
-      $this->assertEquals($sessionData['cpr'], $storedSession['cpr']);
-      $this->assertEquals('test_access_token_abc', $storedSession['access_token']);
-      $this->assertTrue($this->sessionManager->hasValidSession($workflowId));
-    }
-    catch (\RuntimeException $e) {
-      // If ID token validation fails (due to missing JWT library in test),
-      // we can mark this as skipped.
-      $this->markTestSkipped('ID token validation requires JWT library: ' . $e->getMessage());
-    }
+    // STEP 4: Verify session is stored.
+    $storedSession = $this->sessionManager->getSession($workflowId);
+    $this->assertNotNull($storedSession);
+    $this->assertSame('0101701234', $storedSession['cpr']);
+    $this->assertSame('substantial', $storedSession['assurance_level']);
+    $this->assertSame('test_access_token_abc', $storedSession['access_token']);
+    $this->assertTrue($this->sessionManager->hasValidSession($workflowId));
   }
 
   /**
@@ -310,6 +300,7 @@ class MitIdOidcFlowTest extends KernelTestBase {
       'sub' => '0101701234',
       'cpr' => '0101701234',
       'name' => 'Jane Doe',
+      'acr' => 'substantial',
       'iat' => time(),
       'exp' => time() + 3600,
     ]));
