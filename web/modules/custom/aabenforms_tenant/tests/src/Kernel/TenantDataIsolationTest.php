@@ -9,6 +9,8 @@ use Drupal\encrypt\Entity\EncryptionProfile;
 use Drupal\key\Entity\Key;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\webform\Entity\Webform;
+use Drupal\webform\Entity\WebformSubmission;
 
 /**
  * Proves one kommune's cases and CPR are invisible to another.
@@ -84,6 +86,34 @@ class TenantDataIsolationTest extends KernelTestBase {
     $ids = $storage->getQuery()->accessCheck(TRUE)->execute();
     $switcher->switchBack();
     $this->assertEqualsCanonicalizing([$caseB->id() => $caseB->id()], $ids, 'Query returns only the current tenant\'s cases.');
+  }
+
+  /**
+   * Citizens' submissions are kept apart like the cases opened from them.
+   */
+  public function testSubmissionIsolation(): void {
+    $this->installEntitySchema('webform_submission');
+    $this->installSchema('webform', ['webform']);
+    Webform::create(['id' => 'ansoegning', 'title' => 'Ansøgning'])->save();
+    $this->createUser();
+    $worker = $this->createUser(['view any webform submission', 'edit any webform submission', 'delete any webform submission']);
+
+    $submissions = [];
+    foreach (['aarhus', 'odense'] as $tenant) {
+      $this->setActiveDomain($tenant);
+      $submissions[$tenant] = WebformSubmission::create(['webform_id' => 'ansoegning']);
+      $submissions[$tenant]->save();
+      $this->assertSame($tenant, $submissions[$tenant]->get('tenant_id')->value);
+    }
+
+    foreach (['view', 'update', 'delete'] as $operation) {
+      $this->assertTrue($submissions['odense']->access($operation, $worker), $operation);
+      $this->assertFalse($submissions['aarhus']->access($operation, $worker), $operation);
+    }
+
+    // Editing a record from another host does not move it to that tenant.
+    $submissions['aarhus']->setSticky(TRUE)->save();
+    $this->assertSame('aarhus', $submissions['aarhus']->get('tenant_id')->value);
   }
 
   /**

@@ -154,6 +154,28 @@ class TenantUserBindingTest extends KernelTestBase {
   }
 
   /**
+   * The case pages themselves carry the check, also for case administrators.
+   */
+  public function testCasePagesClosedOnForeignHost(): void {
+    $this->createUser();
+    $admin = $this->createUser(['administer aabenforms_case']);
+    $admin->set('field_domain_access', ['aarhus'])->save();
+    [$caseA] = $this->seedTwoCases();
+    $access = $this->container->get('access_manager');
+    $pages = [
+      'entity.aabenforms_case.collection' => [],
+      'entity.aabenforms_case.edit_form' => ['aabenforms_case' => $caseA->id()],
+      'entity.aabenforms_case.delete_form' => ['aabenforms_case' => $caseA->id()],
+    ];
+    foreach (['aarhus' => TRUE, 'odense' => FALSE] as $host => $expected) {
+      $this->setActiveDomain($host);
+      foreach ($pages as $route => $parameters) {
+        $this->assertSame($expected, $access->checkNamedRoute($route, $parameters, $admin), "$route on $host");
+      }
+    }
+  }
+
+  /**
    * Seeds one case per tenant (Aarhus, Odense) and returns them.
    *
    * @return \Drupal\aabenforms_case\Entity\AabenformsCase[]
