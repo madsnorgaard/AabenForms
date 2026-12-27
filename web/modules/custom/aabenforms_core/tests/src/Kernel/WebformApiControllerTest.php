@@ -192,11 +192,11 @@ class WebformApiControllerTest extends KernelTestBase {
     $restricted = $this->webform('internal');
     $restricted->setAccessRules(['create' => ['roles' => ['case_worker']]] + $restricted->getAccessRules())->save();
 
-    foreach (['missing' => 404, 'internal' => 403] as $id => $status) {
+    foreach (['missing' => [404, 'Webform not found'], 'internal' => [403, 'Access denied']] as $id => [$status, $error]) {
       $response = WebformApiController::create($this->container)->getWebform($id);
       $this->assertSame($status, $response->getStatusCode());
-      $this->assertSame(['error'], array_keys(json_decode((string) $response->getContent(), TRUE)));
-      $this->assertSame($status, $this->submit($id, self::payload(['note' => 'x']))[0]);
+      $this->assertSame(['error' => $error], json_decode((string) $response->getContent(), TRUE));
+      $this->assertSame([$status, ['error' => $error]], $this->submit($id, self::payload(['note' => 'x'])));
     }
     $this->assertSame([], $this->stored());
   }
@@ -249,7 +249,11 @@ class WebformApiControllerTest extends KernelTestBase {
     putenv('CORS_ALLOW_ORIGIN=https://frontend.example');
     try {
       foreach (['https://evil.example', 'https://frontend.example.evil.example', 'null'] as $origin) {
-        $this->assertSame(403, $this->submit('ansoegning', self::payload(['note' => 'x']), ['Origin' => $origin])[0], $origin);
+        $this->assertSame(
+          [403, ['error' => 'Cross-origin request rejected']],
+          $this->submit('ansoegning', self::payload(['note' => 'x']), ['Origin' => $origin]),
+          $origin,
+        );
       }
       $this->assertSame([], $this->stored());
       foreach (['https://frontend.example', 'http://localhost'] as $origin) {
@@ -367,6 +371,8 @@ class WebformApiControllerTest extends KernelTestBase {
       'message' => 'An error occurred while processing your submission. Please try again.',
     ], $body);
     $this->assertSame([], $this->stored());
+    // The key is the reason: without a CPR the same form still saves.
+    $this->assertSame(201, $this->submit('ansoegning', self::payload(['note' => 'x']))[0]);
   }
 
   /**
