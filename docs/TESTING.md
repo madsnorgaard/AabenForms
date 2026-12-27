@@ -12,9 +12,14 @@ CI runs the `unit,kernel` suites on every push and pull request that touches
 `web/modules/custom/**`, `composer.json`, `composer.lock`, `phpunit.xml`, or
 the workflow itself. After the run it parses `coverage/cobertura.xml` and:
 
-- Fails the job if line coverage drops below **20%**. The step is named
+- Fails the job if line coverage drops below **38%**. The step is named
   `Enforce minimum coverage threshold` in `.github/workflows/ci.yml`. Raise the
   number in lockstep when the team agrees a new floor; do not lower it.
+- Prints per-module line coverage in the run summary, for every module in
+  `web/modules/custom`. A module missing from the report shows as
+  `not measured`, not 0%.
+- Uploads `coverage/html` and `coverage/cobertura.xml` as the `coverage-report`
+  artifact, so two runs can be compared.
 - Writes two badge JSON files that the README links to live:
   - `.github/badges/coverage.json` - the percent figure plus a colour bucket.
   - `.github/badges/tests.json` - passing-count from the JUnit log.

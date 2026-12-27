@@ -154,36 +154,46 @@ jobs:
           echo "percentage=$COVERAGE" >> $GITHUB_OUTPUT
           echo "### 📊 Code Coverage: ${COVERAGE}%" >> $GITHUB_STEP_SUMMARY
 
-          # Create PHP script to parse module coverage
-          cat > parse_module.php << 'PHPEOF'
+          # PHPUnit writes one Cobertura <package> per source file, named by its
+          # path below web/modules/custom, so a module's rate is the sum of its
+          # files. A module without any package was not measured, which is not
+          # the same as 0%.
+          cat > parse_modules.php << 'PHPEOF'
           <?php
-          $module = $argv[1];
+          $modules = [];
+          foreach (glob('web/modules/custom/*', GLOB_ONLYDIR) as $dir) {
+            $modules[basename($dir)] = [];
+          }
+
           $xml = simplexml_load_file('coverage/cobertura.xml');
+          foreach ($xml->xpath('//package') as $package) {
+            $file = (string) $package['name'];
+            $module = strstr($file, '/', TRUE);
+            foreach ($package->xpath('classes/class/lines/line') as $line) {
+              $key = $file . ':' . $line['number'];
+              $modules[$module][$key] = ($modules[$module][$key] ?? FALSE) || (int) $line['hits'] > 0;
+            }
+          }
 
-          // Find the package for this module - package names start with module name
-          $packages = $xml->xpath("//package[starts-with(@name, '$module/')]");
-
-          if (!empty($packages)) {
-            $lineRate = (float)$packages[0]['line-rate'];
-            echo round($lineRate * 100, 2);
-          } else {
-            echo "0.00";
+          foreach ($modules as $module => $lines) {
+            $covered = count(array_filter($lines));
+            $total = count($lines);
+            $rate = $total ? sprintf('%.2f%%', $covered / $total * 100) : 'not measured';
+            echo "| $module | $rate | $covered / $total |\n";
           }
           PHPEOF
 
           # Add detailed module breakdown
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "#### Module Coverage" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Module | Coverage |" >> $GITHUB_STEP_SUMMARY
-          echo "|--------|----------|" >> $GITHUB_STEP_SUMMARY
+          {
+            echo ""
+            echo "#### Module Coverage"
+            echo ""
+            echo "| Module | Coverage | Lines |"
+            echo "|--------|----------|-------|"
+            php parse_modules.php
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
-          for module in aabenforms_core aabenforms_tenant aabenforms_workflows; do
-            PERCENT=$(php parse_module.php "$module")
-            echo "| $module | ${PERCENT}% |" >> $GITHUB_STEP_SUMMARY
-          done
-
-          rm parse_coverage.php parse_module.php
+          rm parse_coverage.php parse_modules.php
 
       - name: Enforce minimum coverage threshold
         run: |
@@ -191,7 +201,7 @@ jobs:
           # Bump this in lockstep when the team agrees a new floor; never
           # lower it. A drop below threshold fails the job so PRs that
           # delete tests or add untested code can't sneak coverage backwards.
-          THRESHOLD=20
+          THRESHOLD=38
           if [ -z "$COVERAGE" ]; then
             echo "::error::Coverage value is empty - parse_coverage.php may have failed"
             exit 1
@@ -208,7 +218,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: coverage-report
-          path: coverage/html
+          path: |
+            coverage/html
+            coverage/cobertura.xml
           retention-days: 30
 
       - name: Coverage + Tests badges
