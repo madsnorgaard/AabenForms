@@ -13,7 +13,7 @@ namespace Drupal\aabenforms_core\Privacy;
  * read it. A payload that cannot be opened is replaced with an empty history:
  * fail closed, never store what could not be inspected.
  */
-trait RedactsDebuggerPayloads {
+trait RedactsDebuggerPayloadsTrait {
 
   /**
    * The marker the ECA token browser prefixes compressed payloads with.
