@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\aabenforms_core\Kernel;
 
+use Composer\InstalledVersions;
+use Drupal\aabenforms_core\Drush\RetentionCommands;
 use Drupal\aabenforms_core\Retention\ErasureService;
 use Drupal\aabenforms_core\Retention\RetentionManager;
 use Drupal\aabenforms_core\Retention\RetentionVerdict;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Database\Statement\FetchAs;
+use Drupal\Core\Lock\LockBackendInterface;
 use Drupal\Core\Serialization\Yaml;
 use Drupal\encrypt\Entity\EncryptionProfile;
 use Drupal\key\Entity\Key;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\aabenforms_core\Traits\DemoEnvironmentTrait;
 use Drupal\webform\Entity\Webform;
 use Drupal\webform\Entity\WebformSubmission;
 use PHPUnit\Framework\Attributes\Group;
@@ -27,6 +31,8 @@ use PHPUnit\Framework\Attributes\Group;
  */
 #[Group('aabenforms_core')]
 class RetentionManagerTest extends KernelTestBase {
+
+  use DemoEnvironmentTrait;
 
   /**
    * {@inheritdoc}
@@ -383,6 +389,173 @@ class RetentionManagerTest extends KernelTestBase {
     $erasurePurges = array_filter($this->auditRows('retention_purged'), static fn (array $row): bool => $row['purpose'] === RetentionManager::PURPOSE_ERASURE);
     $this->assertCount(2, $erasurePurges);
     $this->assertNoCprInAudit();
+  }
+
+  /**
+   * A hold on the submission alone keeps it, linked to a case or not.
+   */
+  public function testHeldSubmissionIsKept(): void {
+    $linked = $this->submission('intake');
+    $caseId = $this->closedCase($linked, 'J-1', 400);
+    $unlinked = $this->submission('intake', [], 400);
+    foreach ([$linked, $unlinked] as $sid) {
+      $this->assertSame('placed', $this->erasure->setLegalHold('submission:' . $sid, TRUE, 'Retssag'));
+    }
+
+    $report = $this->manager->run(FALSE, NULL, 'test');
+
+    $this->assertSame([[], []], [$report['cases'], $report['unlinked_submissions']]);
+    $this->assertSame(2, $report['skipped'][RetentionVerdict::LEGAL_HOLD]);
+    $this->assertSame([ErasureService::REFUSED, RetentionVerdict::LEGAL_HOLD], $this->outcome('submission:' . $unlinked));
+    $this->assertGreaterThan(0, $this->revisionCount($caseId));
+    $this->assertCount(2, WebformSubmission::loadMultiple([$linked, $unlinked]));
+  }
+
+  /**
+   * What cannot be audited is not deleted, by policy or on request.
+   */
+  public function testNothingIsPurgedWithoutAnAuditRow(): void {
+    $sid = $this->submission('intake');
+    $caseId = $this->closedCase($sid, 'J-1', 100);
+    $unlinked = $this->submission('intake', [], 40);
+    $this->database()->schema()->dropTable('aabenforms_audit_log');
+
+    $report = $this->manager->run(FALSE, NULL, 'test');
+
+    $this->assertSame(['case:' . $caseId => 'error', 'submission:' . $unlinked => 'error'], $report['failed']);
+    $this->assertSame([[], []], [$report['cases'], $report['unlinked_submissions']]);
+    try {
+      $this->erasure->requestErasure('case:' . $caseId, 'DPO-2026-1');
+      $this->fail('An unaudited erasure was reported as handled.');
+    }
+    catch (\RuntimeException) {
+      $this->assertGreaterThan(0, $this->revisionCount($caseId));
+      $this->assertCount(2, WebformSubmission::loadMultiple([$sid, $unlinked]));
+    }
+  }
+
+  /**
+   * Cron purges only while the policy is enabled.
+   */
+  public function testCronHonoursTheEnabledSwitch(): void {
+    $sid = $this->submission('intake', [], 40);
+    $config = $this->config('aabenforms_core.retention');
+
+    $config->set('enabled', FALSE)->save();
+    aabenforms_core_cron();
+    $this->assertNotNull(WebformSubmission::load($sid));
+
+    $config->set('enabled', TRUE)->save();
+    aabenforms_core_cron();
+    $this->assertNull(WebformSubmission::load($sid));
+    $this->assertSame('cron', json_decode($this->auditRows('retention_purged')[0]['context'], TRUE)['trigger']);
+  }
+
+  /**
+   * While disabled the command only reports; enabled it purges to its limit.
+   */
+  public function testRunCommand(): void {
+    $first = $this->submission('intake', [], 50);
+    $second = $this->submission('intake', [], 45);
+    $config = $this->config('aabenforms_core.retention');
+    $config->set('enabled', FALSE)->save();
+
+    [$exit, $output] = $this->drush('run', ['dry-run' => FALSE, 'limit' => NULL]);
+    $this->assertSame(RetentionCommands::EXIT_FAILURE, $exit);
+    $this->assertStringContainsString('Nothing was purged', $output);
+    [$exit, $output] = $this->drush('run', ['dry-run' => TRUE, 'limit' => NULL]);
+    $this->assertSame(RetentionCommands::EXIT_SUCCESS, $exit);
+    $this->assertStringContainsString('nothing was changed', $output);
+    $this->assertStringContainsString("Unlinked submission ids: $first, $second", $output);
+    $this->assertStringNotContainsString('Birthe', $output);
+    $this->assertCount(2, WebformSubmission::loadMultiple());
+
+    $config->set('enabled', TRUE)->save();
+    // A limit below one must not mean "no limit".
+    [$exit, $output] = $this->drush('run', ['dry-run' => FALSE, 'limit' => '0']);
+    $this->assertSame(RetentionCommands::EXIT_SUCCESS, $exit);
+    $this->assertStringContainsString('More data is due', $output);
+    $this->assertSame([$second], array_keys(WebformSubmission::loadMultiple()));
+  }
+
+  /**
+   * A second concurrent run purges nothing and exits with an error.
+   */
+  public function testConcurrentRunIsRefused(): void {
+    $sid = $this->submission('intake', [], 40);
+    $lock = $this->createMock(LockBackendInterface::class);
+    $lock->method('acquire')->willReturn(FALSE);
+    $lock->expects($this->never())->method('release');
+    $this->manager = new RetentionManager(
+      $this->database(),
+      $this->container->get('entity_type.manager'),
+      $this->container->get('config.factory'),
+      $this->container->get('datetime.time'),
+      $this->container->get('aabenforms_core.audit_logger'),
+      $this->container->get('aabenforms_core.legal_hold'),
+      $lock,
+      $this->container->get('logger.factory'),
+    );
+
+    [$exit, $output] = $this->drush('run', ['dry-run' => FALSE, 'limit' => NULL]);
+
+    $this->assertSame(RetentionCommands::EXIT_FAILURE, $exit);
+    $this->assertStringContainsString('Another retention run', $output);
+    $this->assertNotNull(WebformSubmission::load($sid));
+  }
+
+  /**
+   * The DPO commands report the outcome in their exit code and message.
+   */
+  public function testErasureAndLegalHoldCommands(): void {
+    $caseId = $this->closedCase($this->submission('intake'), 'J-1', 1);
+    $openId = $this->openCase($this->submission('intake'), 'J-2', 1);
+    $unjournalisedId = $this->closedCase($this->submission('intake'), '', 1);
+    $hold = ['on' => TRUE, 'off' => FALSE, 'reason' => 'Retssag'];
+    $release = ['on' => FALSE, 'off' => TRUE, 'reason' => 'Afgjort'];
+    $reason = ['reason' => 'DPO-2026-1'];
+    $failure = RetentionCommands::EXIT_FAILURE;
+    $success = RetentionCommands::EXIT_SUCCESS;
+
+    $steps = [
+      ['legalHold', (string) $caseId, ['on' => TRUE] + $release, $failure, 'exactly one of --on or --off'],
+      ['legalHold', (string) $caseId, ['on' => FALSE] + $hold, $failure, 'exactly one of --on or --off'],
+      ['legalHold', (string) $caseId, ['reason' => ''] + $hold, $failure, 'non-empty --reason'],
+      ['legalHold', 'case:99999', $hold, $failure, 'No such case'],
+      ['legalHold', (string) $caseId, $hold, $success, 'placed'],
+      ['erasureRequest', 'case:' . $caseId, $reason, $failure, 'under legal hold'],
+      ['erasureRequest', 'case:' . $openId, $reason, $failure, 'still open'],
+      ['erasureRequest', 'case:' . $unjournalisedId, $reason, $failure, 'not journalised'],
+      ['erasureRequest', 'case:99999', $reason, $failure, 'No such case'],
+      ['erasureRequest', self::CPR, $reason, $failure, 'Give the target as'],
+      ['legalHold', (string) $caseId, $release, $success, 'released'],
+      ['legalHold', (string) $caseId, $release, $failure, 'not under legal hold'],
+      ['erasureRequest', 'case:' . $caseId, $reason, $success, 'Erased'],
+    ];
+    foreach ($steps as $i => [$method, $target, $options, $expectedExit, $message]) {
+      [$exit, $output] = $this->drush($method, $target, $options);
+      $this->assertSame($expectedExit, $exit, "Step $i: $output");
+      $this->assertStringContainsString($message, $output, "Step $i");
+    }
+    $this->assertSame(0, $this->revisionCount($caseId));
+    $this->assertGreaterThan(0, $this->revisionCount($openId));
+    $this->assertGreaterThan(0, $this->revisionCount($unjournalisedId));
+    $this->assertNoCprInAudit();
+  }
+
+  /**
+   * Runs a command method.
+   *
+   * @return array{int, string}
+   *   The exit code and the output on one line.
+   */
+  protected function drush(string $method, mixed ...$arguments): array {
+    // The commands format their output with Drush's dt().
+    require_once InstalledVersions::getInstallPath('drush/drush') . '/includes/output.inc';
+    $command = new RetentionCommands($this->manager, $this->erasure);
+    $output = $this->bufferCommandOutput($command);
+    $exit = $command->$method(...$arguments);
+    return [$exit, trim((string) preg_replace('/\s+/', ' ', $output->fetch()))];
   }
 
   /**

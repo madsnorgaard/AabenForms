@@ -248,4 +248,71 @@ class AdressevaelgerRegisterTest extends UnitTestCase {
     $this->assertCount(0, $this->history);
   }
 
+  /**
+   * A record without an id, street or postcode is not an address.
+   *
+   * @covers ::lookup
+   * @covers \Drupal\aabenforms_core\Address\VerifiedAddress::fromRecord
+   * @dataProvider incompleteRecords
+   */
+  public function testIncompleteRecordIsNotAnAddress(array $record): void {
+    $register = $this->register([self::json(['status' => 'ok'] + $record)]);
+
+    $this->assertNull($register->lookup(self::ADRESSE_ID));
+  }
+
+  /**
+   * Register answers that lack a mandatory part.
+   */
+  public static function incompleteRecords(): array {
+    $without = static fn (string $key): array => ['husnummer' => array_diff_key(self::husnummer(), [$key => TRUE])];
+    return [
+      'no house number' => [['adresse' => ['id_lokalid' => self::ADRESSE_ID]]],
+      'no house number id' => [['adresse' => ['id_lokalid' => self::ADRESSE_ID] + $without('id_lokalid')]],
+      'no postcode' => [$without('postnummer')],
+      'no street' => [['husnummer' => array_diff_key(self::husnummer(), ['vejnavn' => 1, 'husnummertekst' => 1])]],
+    ];
+  }
+
+  /**
+   * A door without a floor and a missing point are stored as the register has.
+   *
+   * @covers ::lookup
+   * @covers \Drupal\aabenforms_core\Address\VerifiedAddress::fromRecord
+   * @covers \Drupal\aabenforms_core\Address\VerifiedAddress::toCompositeValue
+   */
+  public function testDoorWithoutFloorAndMissingPoint(): void {
+    $house = ['adgangspunkt' => ['koordinater' => ['x' => 724434.93]]] + self::husnummer();
+    $register = $this->register([
+      self::json([
+        'status' => 'ok',
+        'adresse' => ['id_lokalid' => self::ADRESSE_ID, 'doerbetegnelse' => 'th', 'husnummer' => $house],
+      ]),
+    ]);
+
+    $this->assertSame([
+      'street' => 'Rådhuspladsen 1, th',
+      'postal_code' => '1550',
+      'city' => 'København V',
+      'address_id' => self::ADRESSE_ID,
+      'husnummer_id' => self::HUSNUMMER_ID,
+      'kommunekode' => '0101',
+      'x_coordinate' => '',
+      'y_coordinate' => '',
+    ], $register->lookup(self::ADRESSE_ID)->toCompositeValue());
+  }
+
+  /**
+   * A failed search is an outage, never "no such address".
+   *
+   * @covers ::resolve
+   * @dataProvider unavailableResponses
+   */
+  public function testResolveOutageIsNotAnAnswer(Response|\Throwable $response): void {
+    $register = $this->register([$response]);
+
+    $this->expectException(AddressRegisterUnavailableException::class);
+    $register->resolve('Rådhuspladsen 1');
+  }
+
 }
