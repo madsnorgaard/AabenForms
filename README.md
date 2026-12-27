@@ -2,11 +2,13 @@
 
 Headless Drupal 11 backend for Danish municipal self-service: ECA workflows, prefill from public registers with provenance, MitID, Digital Post and casework.
 
-[![Drupal](https://img.shields.io/badge/Drupal-11.3-blue)](https://www.drupal.org)
+[![Drupal](https://img.shields.io/badge/Drupal-11.4-blue)](https://www.drupal.org)
 [![PHP](https://img.shields.io/badge/PHP-8.4-purple)](https://www.php.net)
 [![License](https://img.shields.io/badge/License-GPL--2.0-green)](LICENSE.txt)
 [![CI](https://github.com/madsnorgaard/AabenForms/actions/workflows/ci.yml/badge.svg)](https://github.com/madsnorgaard/AabenForms/actions/workflows/ci.yml)
 [![Coding Standards](https://github.com/madsnorgaard/AabenForms/actions/workflows/coding-standards.yml/badge.svg)](https://github.com/madsnorgaard/AabenForms/actions/workflows/coding-standards.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/madsnorgaard/AabenForms/main/.github/badges/coverage.json)](https://github.com/madsnorgaard/AabenForms/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/madsnorgaard/AabenForms/main/.github/badges/tests.json)](https://github.com/madsnorgaard/AabenForms/actions/workflows/ci.yml)
 
 ## Status
 
