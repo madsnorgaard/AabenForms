@@ -11,6 +11,7 @@ use Drupal\KernelTests\KernelTestBase;
 use Drupal\key\Entity\Key;
 use Drupal\webform\Entity\Webform;
 use Drupal\webform\Entity\WebformSubmission;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -118,16 +119,27 @@ class GuardianLetterTest extends KernelTestBase {
   }
 
   /**
-   * An adult without custody gets neither a letter nor an email.
+   * Without confirmed custody there is neither a letter nor an email.
    */
-  public function testAdultWithoutCustodyGetsNothing(): void {
-    $this->submit(['parent2_cpr' => self::SOFIE_CPR, 'parent2_email' => 'sofie@example.dk']);
+  #[DataProvider('provideUnconfirmedCustody')]
+  public function testUnconfirmedCustodyGetsNothing(array $data): void {
+    $this->submit($data + ['parent2_email' => 'parent2@example.dk']);
 
     $this->invite();
 
     $this->assertSame([], $this->letters());
     $this->assertSame([], $this->mails);
     $this->assertSame(['failed'], $this->stepStatuses());
+  }
+
+  /**
+   * Data provider for testUnconfirmedCustodyGetsNothing().
+   */
+  public static function provideUnconfirmedCustody(): array {
+    return [
+      'not a custody holder' => [['parent2_cpr' => self::SOFIE_CPR]],
+      'no child CPR' => [['parent2_cpr' => self::LARS_CPR, 'child_cpr' => '']],
+    ];
   }
 
   /**
