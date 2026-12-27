@@ -115,6 +115,64 @@ class ReceiptControllerTest extends KernelTestBase {
   }
 
   /**
+   * An unknown status is refused and leaves the case pending.
+   */
+  public function testUnknownStatusIsRefused(): void {
+    $this->configureSecret('s');
+    $this->seedCase('tx-odd');
+    $response = $this->controller->receive($this->request([
+      'transaction_id' => 'tx-odd',
+      'status' => 'maybe',
+    ], 's'));
+    $this->assertSame(400, $response->getStatusCode());
+    $this->assertSame('pending', $this->receiptStatus('tx-odd'));
+  }
+
+  /**
+   * A transient failure is accepted but leaves the case pending.
+   */
+  public function testTransientFailureKeepsCasePending(): void {
+    $this->configureSecret('s');
+    $this->seedCase('tx-transient');
+    $response = $this->controller->receive($this->request([
+      'transaction_id' => 'tx-transient',
+      'status' => 'failed',
+      'transient' => TRUE,
+    ], 's'));
+    $this->assertSame(200, $response->getStatusCode());
+    $this->assertSame('pending', $this->receiptStatus('tx-transient'));
+  }
+
+  /**
+   * Receipt number 61 within a minute from one address is not processed.
+   */
+  public function testFloodLimit(): void {
+    $this->configureSecret('s');
+    $this->seedCase('tx-flood');
+    for ($i = 0; $i < 60; $i++) {
+      $this->assertSame(404, $this->controller->receive($this->request([
+        'transaction_id' => 'tx-missing',
+        'status' => 'delivered',
+      ], 's'))->getStatusCode());
+    }
+    $request = $this->request(['transaction_id' => 'tx-flood', 'status' => 'delivered'], 's');
+    $this->assertSame(429, $this->controller->receive($request)->getStatusCode());
+    $this->assertSame('pending', $this->receiptStatus('tx-flood'));
+
+    $request->server->set('REMOTE_ADDR', '192.0.2.7');
+    $this->assertSame(200, $this->controller->receive($request)->getStatusCode());
+  }
+
+  /**
+   * The stored delivery status of the case with a transaction id.
+   */
+  private function receiptStatus(string $transactionId): string {
+    $cases = $this->container->get('entity_type.manager')->getStorage('aabenforms_case')
+      ->loadByProperties(['digital_post_tx' => $transactionId]);
+    return reset($cases)->get('digital_post_receipt_status')->value;
+  }
+
+  /**
    * Configures the shared secret in a key entry and points config at it.
    */
   private function configureSecret(string $secret): void {
