@@ -108,7 +108,11 @@ class MitidFormsTest extends KernelTestBase {
     $config = $this->config('aabenforms_mitid.settings');
     $config->set('client_secret', 'stored-secret')->save();
     $form = $this->container->get('form_builder')->getForm(MitidSettingsForm::class);
-    $this->assertStringNotContainsString('stored-secret', (string) $this->container->get('renderer')->renderInIsolation($form));
+    array_walk_recursive($form, function (mixed $value, string|int $key): void {
+      if (is_scalar($value) || $value instanceof \Stringable) {
+        $this->assertStringNotContainsString('stored-secret', (string) $value, (string) $key);
+      }
+    });
 
     $values = [
       'issuer' => 'https://idp.example',
