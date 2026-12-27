@@ -13,8 +13,10 @@ use Drupal\key\KeyInterface;
 use Drupal\key\KeyRepositoryInterface;
 use Drupal\Tests\UnitTestCase;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Psr\Log\NullLogger;
 
@@ -116,6 +118,30 @@ class SbsysEsdhConnectorTest extends UnitTestCase {
     $result = $connector->journaliseCase($this->case());
     $this->assertSame(EsdhResult::STATUS_REJECTED, $result->status);
     $this->assertFalse($result->transient);
+  }
+
+  /**
+   * Half an answer or none is retried, never taken for a journalised case.
+   *
+   * @dataProvider incompleteAnswerProvider
+   */
+  public function testIncompleteAnswerIsTransient(array $responses): void {
+    $result = $this->connector($responses)->journaliseCase($this->case());
+    $this->assertFalse($result->isJournalised());
+    $this->assertTrue($result->transient);
+  }
+
+  /**
+   * Provides answers that break off at each step.
+   */
+  public static function incompleteAnswerProvider(): array {
+    $token = new Response(200, [], '{"access_token":"tok"}');
+    return [
+      'timeout' => [[new ConnectException('timeout', new Request('POST', '/api/token'))]],
+      'no token' => [[new Response(200, [], '{}')]],
+      'case created without a reference' => [[$token, new Response(200, [], '[]'), new Response(201, [], '{}')]],
+      'case creation is not JSON' => [[$token, new Response(200, [], '[]'), new Response(200, [], '<html>')]],
+    ];
   }
 
   /**

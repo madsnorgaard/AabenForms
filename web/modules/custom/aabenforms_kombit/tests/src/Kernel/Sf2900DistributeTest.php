@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Drupal\Tests\aabenforms_kombit\Kernel;
 
 use Drupal\aabenforms_case\Entity\AabenformsCase;
+use Drupal\aabenforms_kombit\Service\Sf2900DistributionService;
+use Drupal\aabenforms_kombit\Sf2900\DistributionResult;
 use Drupal\KernelTests\KernelTestBase;
 
 /**
@@ -108,6 +110,35 @@ class Sf2900DistributeTest extends KernelTestBase {
       ->createInstance('aabenforms_case_sf2900_distribute', ['case_id_token' => '[case_id]'])
       ->execute();
     $this->assertSame('oplyst', $this->reload((int) $case->id())->getStatus());
+  }
+
+  /**
+   * A refusal or an outage at the receiver must not close the case.
+   *
+   * @testWith ["AFVIST", ["failure"]]
+   *           ["", ["failure"]]
+   *           [null, []]
+   */
+  public function testCaseStaysOpenWhenNotAccepted(?string $receipt, array $audited): void {
+    $service = $this->createMock(Sf2900DistributionService::class);
+    $distribute = $service->expects($this->once())->method('distribute');
+    $receipt === NULL
+      ? $distribute->willThrowException(new \RuntimeException('timeout'))
+      : $distribute->willReturn(new DistributionResult('T-1', $receipt));
+    $this->container->set('aabenforms_kombit.sf2900_distribution', $service);
+
+    $case = $this->makeCase('afgoerelse');
+    $this->container->get('plugin.manager.action')
+      ->createInstance('aabenforms_case_sf2900_distribute', ['case_id_token' => '[case_id]'])
+      ->execute();
+
+    $this->assertSame('afgoerelse', $this->reload((int) $case->id())->getStatus());
+    $steps = $this->container->get('aabenforms_core.workflow_execution_collector')->getSteps();
+    $this->assertSame(['failed'], array_column($steps, 'status'));
+    $this->assertSame($audited, $this->container->get('database')->select('aabenforms_audit_log', 'a')
+      ->fields('a', ['status'])
+      ->condition('action', 'case_sf2900_distribute')
+      ->execute()->fetchCol());
   }
 
 }
