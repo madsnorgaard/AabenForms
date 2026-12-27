@@ -2,21 +2,16 @@
 
 namespace Drupal\Tests\aabenforms_core\Kernel;
 
+use Drupal\encrypt\Entity\EncryptionProfile;
+use Drupal\key\Entity\Key;
 use Drupal\KernelTests\KernelTestBase;
+use PHPUnit\Framework\Attributes\Group;
 
 /**
- * Tests EncryptionService for CPR encryption/decryption.
- *
- * Validates:
- * - CPR encryption/decryption cycle
- * - Field-level AES-256 encryption
- * - Key rotation handling
- * - Invalid key handling
- * - GDPR-compliant data protection.
- *
- * @group aabenforms_core
- * @group integration
+ * Tests EncryptionService with a real AES-256 profile and a throwaway key.
  */
+#[Group('aabenforms_core')]
+#[Group('integration')]
 class EncryptionServiceIntegrationTest extends KernelTestBase {
 
   /**
@@ -30,6 +25,7 @@ class EncryptionServiceIntegrationTest extends KernelTestBase {
     'domain',
     'key',
     'encrypt',
+    'real_aes',
     'aabenforms_core',
   ];
 
@@ -52,132 +48,115 @@ class EncryptionServiceIntegrationTest extends KernelTestBase {
     $this->installEntitySchema('key');
     $this->installConfig(['system', 'domain', 'key', 'encrypt', 'aabenforms_core']);
 
-    // Mock encryption profile and key for testing.
-    // In a real scenario, this would use the Encrypt module's configuration.
+    $this->createProfile('aabenforms_aes256');
     $this->encryptionService = $this->container->get('aabenforms_core.encryption_service');
   }
 
   /**
-   * Tests CPR encryption and decryption cycle.
+   * Creates an encryption profile with its own random key.
+   */
+  protected function createProfile(string $id): void {
+    Key::create([
+      'id' => $id . '_key',
+      'label' => 'Test key',
+      'key_type' => 'encryption',
+      'key_type_settings' => ['key_size' => '256'],
+      'key_provider' => 'config',
+      'key_provider_settings' => ['key_value' => base64_encode(random_bytes(32)), 'base64_encoded' => TRUE],
+      'key_input' => 'none',
+    ])->save();
+    EncryptionProfile::create([
+      'id' => $id,
+      'label' => 'Test profile',
+      'encryption_method' => 'real_aes',
+      'encryption_key' => $id . '_key',
+    ])->save();
+  }
+
+  /**
+   * A CPR survives the round trip and is not readable in the ciphertext.
    */
   public function testCprEncryptionDecryptionCycle(): void {
-    $originalCpr = '0101701234';
+    $cpr = '0101701234';
 
-    // Encrypt CPR.
-    try {
-      $encryptedCpr = $this->encryptionService->encryptCpr($originalCpr);
+    $encrypted = $this->encryptionService->encryptCpr($cpr);
 
-      // Verify encrypted value is different from original.
-      $this->assertNotEquals($originalCpr, $encryptedCpr, 'Encrypted CPR differs from original');
-      $this->assertNotEmpty($encryptedCpr, 'Encrypted CPR is not empty');
-
-      // Decrypt CPR.
-      $decryptedCpr = $this->encryptionService->decryptCpr($encryptedCpr);
-
-      // Verify decrypted value matches original.
-      $this->assertEquals($originalCpr, $decryptedCpr, 'Decrypted CPR matches original');
-    }
-    catch (\RuntimeException $e) {
-      // If encryption profile is not configured in test environment,
-      // skip the test with a message.
-      $this->markTestSkipped('Encryption profile not configured: ' . $e->getMessage());
-    }
+    $this->assertStringNotContainsString($cpr, $encrypted);
+    $this->assertStringNotContainsString($cpr, (string) base64_decode($encrypted));
+    $this->assertSame($cpr, $this->encryptionService->decryptCpr($encrypted));
   }
 
   /**
-   * Tests generic data encryption and decryption.
+   * Free text, Danish letters and the empty string survive the round trip.
    */
   public function testGenericDataEncryption(): void {
-    $originalData = 'Sensitive personal information';
+    foreach (['Følsomme oplysninger: æøå', ''] as $plaintext) {
+      $encrypted = $this->encryptionService->encrypt($plaintext);
 
-    try {
-      // Encrypt data.
-      $encryptedData = $this->encryptionService->encrypt($originalData);
-
-      // Verify encryption.
-      $this->assertNotEquals($originalData, $encryptedData);
-      $this->assertNotEmpty($encryptedData);
-
-      // Decrypt data.
-      $decryptedData = $this->encryptionService->decrypt($encryptedData);
-
-      // Verify decryption.
-      $this->assertEquals($originalData, $decryptedData);
-    }
-    catch (\RuntimeException $e) {
-      $this->markTestSkipped('Encryption profile not configured: ' . $e->getMessage());
+      $this->assertNotSame($plaintext, $encrypted);
+      $this->assertSame($plaintext, $this->encryptionService->decrypt($encrypted));
     }
   }
 
   /**
-   * Tests invalid CPR format handling.
+   * Anything but ten digits is refused before it reaches the cipher.
    */
   public function testInvalidCprFormat(): void {
-    $invalidCpr = '12345';
-
-    // Expect InvalidArgumentException for invalid CPR format.
-    $this->expectException(\InvalidArgumentException::class);
-    $this->expectExceptionMessage('Invalid CPR number format');
-
-    $this->encryptionService->encryptCpr($invalidCpr);
+    foreach (['12345', '010170-1234', '01017012345', ''] as $invalid) {
+      try {
+        $this->encryptionService->encryptCpr($invalid);
+        $this->fail("'$invalid' was accepted as a CPR");
+      }
+      catch (\InvalidArgumentException $e) {
+        $this->assertStringContainsString('Invalid CPR number format', $e->getMessage());
+      }
+    }
   }
 
   /**
-   * Tests encryption with non-existent profile.
+   * A missing profile throws instead of returning the input unchanged.
    */
   public function testInvalidEncryptionProfile(): void {
-    try {
-      // Attempt to encrypt with non-existent profile.
-      $this->encryptionService->encrypt('test data', 'non_existent_profile');
-
-      // If we get here, the profile exists or encryption is mocked.
-      // This is acceptable in test environment.
-      $this->addToAssertionCount(1);
-    }
-    catch (\RuntimeException $e) {
-      // Expected behavior - non-existent profile throws exception.
-      $this->assertStringContainsString('not found', $e->getMessage());
+    foreach (['encrypt', 'decrypt'] as $method) {
+      try {
+        $this->encryptionService->$method('test data', 'non_existent_profile');
+        $this->fail("$method() ran without a profile");
+      }
+      catch (\RuntimeException $e) {
+        $this->assertStringContainsString("'non_existent_profile' not found", $e->getMessage());
+      }
     }
   }
 
   /**
-   * Tests encryption of multiple CPR numbers (batch processing).
+   * Equal CPRs give different ciphertexts, so rows cannot be correlated.
    */
   public function testMultipleCprEncryption(): void {
-    $cprNumbers = [
-      '0101701234',
-      '0202705678',
-      '0303709012',
-    ];
+    $cprs = ['0101701234', '0202705678', '0101701234'];
 
-    try {
-      $encryptedCprs = [];
+    $encrypted = array_map($this->encryptionService->encryptCpr(...), $cprs);
 
-      // Encrypt all CPRs.
-      foreach ($cprNumbers as $cpr) {
-        $encrypted = $this->encryptionService->encryptCpr($cpr);
-        $encryptedCprs[$cpr] = $encrypted;
+    $this->assertCount(3, array_unique($encrypted));
+    $this->assertSame($cprs, array_map($this->encryptionService->decryptCpr(...), $encrypted));
+  }
 
-        // Verify each encryption is unique.
-        $this->assertNotEquals($cpr, $encrypted);
+  /**
+   * Another key or an altered ciphertext fails; it never yields a value.
+   */
+  public function testWrongKeyAndTamperedCiphertextAreRefused(): void {
+    $this->createProfile('other_tenant');
+    $encrypted = $this->encryptionService->encryptCpr('0101701234');
+    $tampered = $encrypted;
+    $tampered[-1] = $tampered[-1] === '0' ? '1' : '0';
+
+    foreach ([[$encrypted, 'other_tenant'], [$tampered, NULL]] as [$ciphertext, $profile]) {
+      try {
+        $this->encryptionService->decrypt($ciphertext, $profile);
+        $this->fail('Decryption succeeded with the wrong key or altered data.');
       }
-
-      // Decrypt all CPRs and verify.
-      foreach ($cprNumbers as $cpr) {
-        $decrypted = $this->encryptionService->decryptCpr($encryptedCprs[$cpr]);
-        $this->assertEquals($cpr, $decrypted, "CPR {$cpr} decrypts correctly");
+      catch (\RuntimeException $e) {
+        $this->assertStringStartsWith('Failed to decrypt data', $e->getMessage());
       }
-
-      // Verify encrypted values are all different.
-      $uniqueEncrypted = array_unique(array_values($encryptedCprs));
-      $this->assertCount(
-        count($cprNumbers),
-        $uniqueEncrypted,
-        'All encrypted CPRs are unique'
-      );
-    }
-    catch (\RuntimeException $e) {
-      $this->markTestSkipped('Encryption profile not configured: ' . $e->getMessage());
     }
   }
 
