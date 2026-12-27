@@ -288,6 +288,8 @@ class MitIdCallbackTest extends KernelTestBase {
    */
   public function testCancelledLoginLeavesNoSession(): void {
     $login = $this->startLogin();
+    // The code would work, so only the error can end this login.
+    $this->answerWithToken(['nonce' => $login['nonce']]);
     $response = $this->visit('callback', ['error' => 'access_denied', 'state' => $login['state'], 'code' => 'c']);
     $this->assertSame('/', $response->headers->get('Location'));
     $this->assertSame([], $this->sent);
