@@ -129,6 +129,21 @@ class ReceiptControllerTest extends KernelTestBase {
   }
 
   /**
+   * A transient failure is accepted but leaves the case pending.
+   */
+  public function testTransientFailureKeepsCasePending(): void {
+    $this->configureSecret('s');
+    $this->seedCase('tx-transient');
+    $response = $this->controller->receive($this->request([
+      'transaction_id' => 'tx-transient',
+      'status' => 'failed',
+      'transient' => TRUE,
+    ], 's'));
+    $this->assertSame(200, $response->getStatusCode());
+    $this->assertSame('pending', $this->receiptStatus('tx-transient'));
+  }
+
+  /**
    * Receipt number 61 within a minute from one address is not processed.
    */
   public function testFloodLimit(): void {
