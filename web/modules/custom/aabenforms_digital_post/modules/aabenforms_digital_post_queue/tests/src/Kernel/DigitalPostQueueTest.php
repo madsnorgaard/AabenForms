@@ -10,7 +10,9 @@ use Drupal\aabenforms_digital_post\DigitalPost\Recipient;
 use Drupal\aabenforms_digital_post\DigitalPost\Result;
 use Drupal\aabenforms_digital_post\DigitalPost\Sender;
 use Drupal\aabenforms_digital_post\Service\DigitalPostSenderInterface;
+use Drupal\aabenforms_digital_post_queue\Plugin\AabenformsDashboard\QueueSection;
 use Drupal\aabenforms_digital_post_queue\Plugin\AdvancedQueue\JobType\DigitalPostSendJob;
+use Drupal\advancedqueue\Entity\Queue;
 use Drupal\advancedqueue\Job;
 use Drupal\KernelTests\KernelTestBase;
 use Psr\Log\NullLogger;
@@ -103,6 +105,65 @@ class DigitalPostQueueTest extends KernelTestBase {
   }
 
   /**
+   * A CPR that can no longer be decrypted dead-letters without a send.
+   */
+  public function testUnreadableRecipientIsNeverSent(): void {
+    $job = $this->job(['recipient_type' => 'cpr', 'recipient' => 'AFENC1:' . base64_encode('garbage')]);
+    $sender = $this->createMock(DigitalPostSenderInterface::class);
+    $sender->expects($this->never())->method('send');
+
+    $result = $this->jobTypeWith($sender)->process($job);
+
+    $this->assertSame(Job::STATE_FAILURE, $result->getState());
+    $this->assertSame(0, $result->getMaxRetries());
+  }
+
+  /**
+   * An unexpected error keeps the letter in the queue for another attempt.
+   */
+  public function testUnexpectedErrorRetriesWithTheSameTransactionId(): void {
+    $sender = $this->createMock(DigitalPostSenderInterface::class);
+    $sender->expects($this->once())->method('send')
+      ->with($this->callback(static fn (DigitalPost $post): bool => $post->meta['transaction_id'] === 'tx-retry'))
+      ->willThrowException(new \RuntimeException('boom'));
+
+    $result = $this->jobTypeWith($sender)->process($this->job(['transaction_id' => 'tx-retry']));
+
+    $this->assertSame(Job::STATE_FAILURE, $result->getState());
+    $this->assertNull($result->getMaxRetries());
+  }
+
+  /**
+   * A second letter does not replace the reference a receipt will look for.
+   */
+  public function testExistingCaseReferenceIsKept(): void {
+    $case = $this->seedCase();
+    $case->set('digital_post_tx', 'tx-first')->set('digital_post_receipt_status', 'delivered')->save();
+
+    $this->jobType(Result::success('tx-second', 'ok'))->process($this->job(['case_id' => $case->id()]));
+
+    $reloaded = $this->reloadCase($case);
+    $this->assertSame('tx-first', $reloaded->get('digital_post_tx')->value);
+    $this->assertSame('delivered', $reloaded->get('digital_post_receipt_status')->value);
+  }
+
+  /**
+   * A dead-lettered letter outranks letters in flight on the dashboard card.
+   */
+  public function testDashboardFlagsDeadLetters(): void {
+    $queue = Queue::load('digital_post');
+    $this->assertSame('success', $this->dashboardTone());
+
+    $queue->enqueueJobs([$this->job(), $this->job()]);
+    $this->assertSame('brand', $this->dashboardTone());
+
+    $job = $queue->getBackend()->claimJob();
+    $job->setState(Job::STATE_FAILURE);
+    $queue->getBackend()->onFailure($job);
+    $this->assertSame('danger', $this->dashboardTone());
+  }
+
+  /**
    * An enqueued job drains through the real processor and ends successful.
    *
    * The fake_db default transport returns success, so this proves the
@@ -117,6 +178,8 @@ class DigitalPostQueueTest extends KernelTestBase {
     $queue = $this->container->get('entity_type.manager')->getStorage('advancedqueue_queue')->load('digital_post');
     $this->assertSame(1, (int) $queue->getBackend()->countJobs()['queued']);
 
+    // The shipped queue polls for its full 90 seconds; the test need not.
+    $queue->set('stop_when_empty', TRUE);
     $this->container->get('advancedqueue.processor')->processQueue($queue);
     $counts = $queue->getBackend()->countJobs();
     $this->assertSame(1, (int) ($counts['success'] ?? 0));
@@ -146,6 +209,13 @@ class DigitalPostQueueTest extends KernelTestBase {
       }
 
     };
+    return $this->jobTypeWith($sender);
+  }
+
+  /**
+   * Builds the JobType around a sender.
+   */
+  private function jobTypeWith(DigitalPostSenderInterface $sender): DigitalPostSendJob {
     return new DigitalPostSendJob(
       [],
       'aabenforms_digital_post_send',
@@ -158,18 +228,25 @@ class DigitalPostQueueTest extends KernelTestBase {
   }
 
   /**
+   * The badge tone of a freshly built queue card.
+   */
+  private function dashboardTone(): string {
+    return QueueSection::create($this->container, [], 'digital_post_queue', [])->getStatusBadge()['tone'];
+  }
+
+  /**
    * A job carrying a CVR recipient (no CPR encryption needed for the test).
    */
   private function job(array $extra = []): Job {
-    return Job::create('aabenforms_digital_post_send', [
-      'transaction_id' => $extra['transaction_id'] ?? 'tx-x',
+    return Job::create('aabenforms_digital_post_send', $extra + [
+      'transaction_id' => 'tx-x',
       'recipient_type' => 'cvr',
       'recipient' => '12345678',
       'sender_cvr' => '12345678',
       'subject' => 'Emne',
       'body' => '<p>Body</p>',
       'type' => DigitalPost::TYPE_DIGITAL_POST,
-      'case_id' => $extra['case_id'] ?? NULL,
+      'case_id' => NULL,
     ]);
   }
 
