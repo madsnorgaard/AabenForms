@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\aabenforms_workflows\Kernel\Plugin\Action;
 
 use Drupal\Core\Database\Statement\FetchAs;
+use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Serialization\Yaml;
 use Drupal\Core\Test\AssertMailTrait;
 use Drupal\KernelTests\KernelTestBase;
@@ -51,6 +52,14 @@ abstract class WorkflowActionKernelTestBase extends KernelTestBase {
     $this->installEntitySchema('webform_submission');
     $this->installSchema('webform', ['webform']);
     $this->installSchema('aabenforms_core', ['aabenforms_audit_log']);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function register(ContainerBuilder $container): void {
+    parent::register($container);
+    $container->getDefinition('plugin.manager.mail')->setClass(FiberlessMailManager::class);
   }
 
   /**
