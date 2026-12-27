@@ -142,4 +142,38 @@ class CprEncryptionPresaveTest extends KernelTestBase {
     $this->assertSame('0101904521', $this->cprAccess->reveal(WebformSubmission::load($submission->id())->getData()['cpr_number']));
   }
 
+  /**
+   * A CPR is encrypted whatever type of value it arrives as.
+   */
+  public function testPresaveEncryptsNumbersAndLists(): void {
+    Webform::create(['id' => 'cpr_types', 'title' => 'CPR types'])
+      ->setElements([
+        'child_cpr' => ['#type' => 'cpr_field', '#title' => 'CPR'],
+        'guardian_cpr' => ['#type' => 'textfield', '#title' => 'CPR', '#multiple' => TRUE],
+        'partner_cpr' => ['#type' => 'cpr_field', '#title' => 'CPR'],
+      ])
+      ->save();
+    $submission = WebformSubmission::create([
+      'webform_id' => 'cpr_types',
+      'data' => [
+        'child_cpr' => 2506924015,
+        'guardian_cpr' => ['0101904521', 1502856234],
+        'partner_cpr' => '',
+      ],
+    ]);
+    $submission->save();
+
+    $rows = $this->container->get('database')->select('webform_submission_data', 'd')
+      ->fields('d', ['value'])
+      ->condition('sid', $submission->id())
+      ->condition('value', '', '<>')
+      ->execute()
+      ->fetchCol();
+    $this->assertCount(3, $rows);
+    foreach ($rows as $value) {
+      $this->assertTrue($this->cprAccess->isProtected($value));
+    }
+    $this->assertEqualsCanonicalizing(['2506924015', '0101904521', '1502856234'], array_map([$this->cprAccess, 'reveal'], $rows));
+  }
+
 }

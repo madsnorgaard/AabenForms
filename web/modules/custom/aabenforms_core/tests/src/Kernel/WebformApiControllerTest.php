@@ -399,4 +399,80 @@ class WebformApiControllerTest extends KernelTestBase {
     $this->assertCount(1, $this->stored());
   }
 
+  /**
+   * A malformed CPR or CVR is a field error and nothing is saved.
+   */
+  #[DataProvider('malformedNumbers')]
+  public function testMalformedNumbersAreFieldErrors(string $field, mixed $value): void {
+    $this->webform('erhverv', [
+      'cvr' => ['#type' => 'textfield', '#title' => 'CVR'],
+      'employer_cvr' => ['#type' => 'textfield', '#title' => 'CVR'],
+      'company' => ['#type' => 'cvr_field', '#title' => 'CVR'],
+    ]);
+
+    [$status, $body] = $this->submit('erhverv', self::payload([$field => $value]));
+
+    $this->assertSame(422, $status);
+    $this->assertSame($field, $body['field']);
+    $this->assertSame([$field], array_keys($body['errors']));
+    $this->assertSame([], $this->stored());
+  }
+
+  /**
+   * Values that are not a CPR or CVR number.
+   */
+  public static function malformedNumbers(): array {
+    return [
+      'text as CPR' => ['applicant_cpr', 'hello'],
+      'short CPR' => ['applicant_cpr', '010190452'],
+      'CPR number that lost its leading zero' => ['applicant_cpr', 101904521],
+      'trailing text' => ['applicant_cpr', self::FREJA_CPR . 'x'],
+      'nested CPR' => ['applicant_cpr', [self::FREJA_CPR]],
+      'stored form of a CPR' => ['applicant_cpr', 'AFENC1:abcd'],
+      'short CVR' => ['cvr', '1234567'],
+      'text in a key ending in _cvr' => ['employer_cvr', 'hello'],
+      'CVR element type' => ['company', '123456789'],
+    ];
+  }
+
+  /**
+   * Every accepted notation is saved, and the CPR encrypted.
+   */
+  #[DataProvider('acceptedNumbers')]
+  public function testAcceptedNumbersAreSaved(mixed $cpr, string $revealed): void {
+    $this->webform('erhverv', ['cvr' => ['#type' => 'textfield', '#title' => 'CVR']]);
+
+    $this->assertSame(201, $this->submit('erhverv', self::payload(['applicant_cpr' => $cpr, 'cvr' => '12 34 56 78']))[0]);
+
+    $data = current($this->stored());
+    $cprAccess = $this->container->get('aabenforms_core.cpr_access');
+    $this->assertTrue($cprAccess->isProtected($data['applicant_cpr']));
+    $this->assertSame($revealed, $cprAccess->reveal($data['applicant_cpr']));
+  }
+
+  /**
+   * CPR notations a client may send.
+   */
+  public static function acceptedNumbers(): array {
+    return [
+      'digits' => [self::FREJA_CPR, self::FREJA_CPR],
+      'hyphen' => ['010190-4521', '010190-4521'],
+      'masked' => ['010190-XXXX', '010190-XXXX'],
+      'JSON number' => [2506924015, '2506924015'],
+    ];
+  }
+
+  /**
+   * Only the form's own fields are saved.
+   */
+  public function testFieldsOutsideTheFormAreNotSaved(): void {
+    $values = ['note' => 'Hej', 'other_cpr' => self::LARS_CPR, 'case_id' => '1'];
+
+    $this->assertSame(201, $this->submit('ansoegning', self::payload($values))[0]);
+    // The body shape the contact page posts.
+    $this->assertSame(201, $this->submit('ansoegning', ['data' => $values])[0]);
+
+    $this->assertSame([['note' => 'Hej'], ['note' => 'Hej']], array_values($this->stored()));
+  }
+
 }
