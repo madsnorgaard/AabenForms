@@ -157,11 +157,12 @@ class RecordBallotActionTest extends WorkflowActionKernelTestBase {
   }
 
   /**
-   * Creates an election in the given status.
+   * Creates an election in the given status, inside its voting window.
    */
   protected function createElection(string $id, string $status): void {
+    $now = $this->container->get('datetime.time')->getRequestTime();
     $this->container->get('aabenforms_workflows.election')
-      ->create($id, $id, [['index' => 0, 'label' => 'A'], ['index' => 1, 'label' => 'B']], 0, 0);
+      ->create($id, $id, [['index' => 0, 'label' => 'A'], ['index' => 1, 'label' => 'B']], $now - 3600, $now + 3600);
     $this->container->get('database')->update('aabenforms_election')
       ->fields(['status' => $status])
       ->condition('id', $id)
