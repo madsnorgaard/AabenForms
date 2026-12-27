@@ -5,6 +5,7 @@ namespace Drupal\aabenforms_core\Controller;
 use Drupal\aabenforms_core\Address\SubmissionAddressVerifier;
 use Drupal\aabenforms_core\Exception\SubmissionIntegrityException;
 use Drupal\aabenforms_core\Identity\SubmissionIdentityBinder;
+use Drupal\aabenforms_core\Service\CprAccess;
 use Drupal\aabenforms_core\Service\TraceStore;
 use Drupal\aabenforms_core\Service\WebformStructure;
 use Drupal\aabenforms_core\Service\WorkflowExecutionCollector;
@@ -51,6 +52,11 @@ class WebformApiController extends ControllerBase {
   protected SubmissionAddressVerifier $addressVerifier;
 
   /**
+   * Decides which elements hold a CPR number.
+   */
+  protected CprAccess $cprAccess;
+
+  /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
@@ -60,6 +66,7 @@ class WebformApiController extends ControllerBase {
     $instance->identityBinder = $container->get('aabenforms_core.submission_identity_binder');
     $instance->structure = $container->get('aabenforms_core.webform_structure');
     $instance->addressVerifier = $container->get('aabenforms_core.submission_address_verifier');
+    $instance->cprAccess = $container->get('aabenforms_core.cpr_access');
     return $instance;
   }
 
@@ -220,6 +227,50 @@ class WebformApiController extends ControllerBase {
   }
 
   /**
+   * Rejects CPR and CVR values that do not have the right format.
+   *
+   * A masked CPR (DDMMYY-XXXX) passes: it is all the SPA holds, and the
+   * identity binder replaces it from the MitID session or the register.
+   *
+   * @param array $elements
+   *   The webform's flattened, decoded elements keyed by element key.
+   * @param array $submission_data
+   *   The submitted values.
+   *
+   * @return \Symfony\Component\HttpFoundation\JsonResponse|null
+   *   A 422 response naming the fields, or NULL when the data passes.
+   */
+  protected function validateNumbers(array $elements, array $submission_data): ?JsonResponse {
+    $errors = [];
+    foreach ($elements as $key => $element) {
+      $key = (string) $key;
+      $value = $submission_data[$key] ?? '';
+      $text = is_scalar($value) ? preg_replace('/\s/', '', (string) $value) : NULL;
+      if ($text === '') {
+        continue;
+      }
+      if ($this->cprAccess->isCprElement($key, $element)) {
+        if ($text === NULL || !preg_match('/^\d{6}-?(\d{4}|X{4})$/Di', $text)) {
+          $errors[$key] = 'CPR-nummeret skal bestå af 10 cifre.';
+        }
+      }
+      elseif (in_array($element['#type'] ?? '', ['cvr', 'cvr_field'], TRUE) || $key === 'cvr' || str_ends_with($key, '_cvr')) {
+        if ($text === NULL || !preg_match('/^\d{8}$/D', $text)) {
+          $errors[$key] = 'CVR-nummeret skal bestå af 8 cifre.';
+        }
+      }
+    }
+    if ($errors === []) {
+      return NULL;
+    }
+    return new JsonResponse([
+      'error' => 'Validation failed',
+      'field' => array_key_first($errors),
+      'errors' => $errors,
+    ], 422);
+  }
+
+  /**
    * Whether any active ECA flow bound to this webform gates on MitID.
    *
    * The flow is the source of truth: a form requires MitID login exactly when
@@ -332,9 +383,14 @@ class WebformApiController extends ControllerBase {
       return $violation;
     }
 
+    $elements = $webform->getElementsDecodedAndFlattened();
+    if ($violation = $this->validateNumbers($elements, $submission_data)) {
+      return $violation;
+    }
+
     // An address is a claim until the register confirms it: the stored
     // street, postcode and city come from the register, keyed by the DAR id.
-    $addresses = $this->addressVerifier->verify($webform->getElementsDecodedAndFlattened(), $submission_data);
+    $addresses = $this->addressVerifier->verify($elements, $submission_data);
     if ($addresses->errors) {
       return new JsonResponse([
         'error' => 'Validation failed',
@@ -394,7 +450,9 @@ class WebformApiController extends ControllerBase {
       'token' => Crypt::randomBytesBase64(),
       'uri' => $request->getRequestUri(),
       'remote_addr' => $request->getClientIp(),
-      'data' => $submission_data,
+      // Only the form's own fields are stored: encryption, retention and the
+      // flows all work from the element definitions.
+      'data' => array_intersect_key($submission_data, $elements),
     ];
 
     try {

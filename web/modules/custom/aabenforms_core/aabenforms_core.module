@@ -389,8 +389,14 @@ function aabenforms_core_webform_submission_presave(WebformSubmissionInterface $
       continue;
     }
     $value = $submission->getElementData($key);
-    if (is_string($value) && $value !== '') {
-      $submission->setElementData($key, $cprAccess->protect($value));
+    if (is_array($value)) {
+      array_walk_recursive($value, static function (&$item) use ($cprAccess): void {
+        $item = $cprAccess->protect((string) $item);
+      });
+      $submission->setElementData($key, $value);
+    }
+    elseif ((string) $value !== '') {
+      $submission->setElementData($key, $cprAccess->protect((string) $value));
     }
   }
 
