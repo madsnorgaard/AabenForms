@@ -49,6 +49,7 @@ class TabulateElectionActionTest extends WorkflowActionKernelTestBase {
     foreach (['v1' => 1, 'v2' => 1, 'v3' => 0, 'v4' => 1] as $voter => $choice) {
       $this->election->recordBallot('lapsed', $voter, $choice);
     }
+    $this->election->recordBallot('running', 'v1', 0);
 
     $this->runAction('aabenforms_tabulate_election');
 
