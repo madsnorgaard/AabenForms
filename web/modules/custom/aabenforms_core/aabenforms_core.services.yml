@@ -219,6 +219,7 @@ services:
       - '@aabenforms_core.legal_hold'
       - '@lock'
       - '@logger.factory'
+      - '@?aabenforms_case.case_lookup'
 
   aabenforms_core.erasure:
     class: Drupal\aabenforms_core\Retention\ErasureService

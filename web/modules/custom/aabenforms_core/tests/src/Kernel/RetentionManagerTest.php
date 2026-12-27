@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\aabenforms_core\Kernel;
 
 use Composer\InstalledVersions;
+use Drupal\aabenforms_case\Service\CaseLookup;
 use Drupal\aabenforms_core\Drush\RetentionCommands;
 use Drupal\aabenforms_core\Retention\ErasureService;
 use Drupal\aabenforms_core\Retention\RetentionManager;
@@ -131,6 +132,7 @@ class RetentionManagerTest extends KernelTestBase {
       'id' => 'klage',
       'title' => 'Klage',
       'elements' => Yaml::encode([
+        'applicant_cpr' => ['#type' => 'textfield', '#title' => 'CPR'],
         'case_id' => ['#type' => 'textfield', '#title' => 'Sag'],
         'klage_begrundelse' => ['#type' => 'textarea', '#title' => 'Begrundelse'],
       ]),
@@ -569,9 +571,7 @@ class RetentionManagerTest extends KernelTestBase {
    *   How old the submission is.
    */
   protected function submission(string $webformId, array $data = [], int $daysAgo = 0): int {
-    if ($webformId !== 'klage') {
-      $data += ['applicant_cpr' => self::CPR];
-    }
+    $data += ['applicant_cpr' => self::CPR];
     if ($webformId === 'intake') {
       $data += ['name' => 'Birthe Jensen'];
     }
@@ -601,6 +601,7 @@ class RetentionManagerTest extends KernelTestBase {
       'title' => 'Sag om Birthe Jensen',
       'case_type' => 'merudgifter',
       'submission_ref' => $sid,
+      'subject_cpr_hash' => CaseLookup::hashCpr(self::CPR),
       'journal_ref' => $journalRef === '' ? NULL : $journalRef,
     ]);
     $case->save();
@@ -720,6 +721,31 @@ class RetentionManagerTest extends KernelTestBase {
    */
   protected function database(): Connection {
     return $this->container->get('database');
+  }
+
+  /**
+   * A case_id typed by someone else ties nothing to the case.
+   */
+  public function testSubmissionFromAnotherPersonIsNotPartOfTheCase(): void {
+    $sid = $this->submission('intake');
+    $caseId = $this->closedCase($sid, 'J-1', 100);
+    $own = $this->submission('klage', ['case_id' => (string) $caseId]);
+    $other = $this->submission('klage', ['case_id' => (string) $caseId, 'applicant_cpr' => '0101904521']);
+    $anonymous = $this->submission('klage', ['case_id' => (string) $caseId, 'applicant_cpr' => '']);
+
+    $this->assertSame($caseId, $this->manager->caseIdForSubmission($own));
+    $this->assertNull($this->manager->caseIdForSubmission($other));
+    $this->assertNull($this->manager->caseIdForSubmission($anonymous));
+
+    // Erasing it takes that submission only.
+    $this->assertSame([ErasureService::PURGED, NULL], $this->outcome('submission:' . $anonymous));
+    $this->assertNull(WebformSubmission::load($anonymous));
+    $this->assertGreaterThan(0, $this->revisionCount($caseId));
+
+    // A hold on it does not hold the case, and it outlives the case.
+    $this->assertSame('placed', $this->erasure->setLegalHold('submission:' . $other, TRUE, 'Retssag'));
+    $this->assertSame([ErasureService::PURGED, NULL], $this->outcome('case:' . $caseId));
+    $this->assertSame([$other], array_keys(WebformSubmission::loadMultiple()));
   }
 
 }
