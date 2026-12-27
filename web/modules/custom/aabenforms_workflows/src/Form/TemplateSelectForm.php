@@ -275,8 +275,8 @@ class TemplateSelectForm extends FormBase {
     $form['confirmation'] = [
       '#type' => 'markup',
       '#markup' => '<h2>' . $this->t('Are you sure you want to delete this template?') . '</h2>' .
-      '<p><strong>' . htmlspecialchars($template['name']) . '</strong> (' . htmlspecialchars($template_id) . ')</p>' .
-      '<p>' . $this->t('This action cannot be undone.') . '</p>',
+        '<p><strong>' . htmlspecialchars($template['name']) . '</strong> (' . htmlspecialchars($template_id) . ')</p>' .
+        '<p>' . $this->t('This action cannot be undone.') . '</p>',
     ];
 
     $form['actions'] = ['#type' => 'actions'];
