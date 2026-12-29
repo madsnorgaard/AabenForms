@@ -40,6 +40,7 @@
         "drupal/webform": "^6.3",
         "drush/drush": "^13.7",
         "itk-dev/serviceplatformen": "^1.8",
+        "masterminds/html5": "2.15.1 as 2.12.0",
         "onelogin/php-saml": "^4"
     },
     "conflict": {

@@ -56,7 +56,7 @@ jobs:
 
       - name: Validate Composer files
         run: |
-          composer validate --strict composer.json
+          composer validate --strict --no-check-all composer.json
           composer update --${{ matrix.dependency-version }} --prefer-dist --no-interaction --no-progress
 
   phpunit:
