@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "37f8963aea5e2ccc99e56d6f823a50c7",
+    "content-hash": "aea70e48cb9803c7fc5b27e6715988c0",
     "packages": [
         {
             "name": "asm89/stack-cors",
@@ -3254,16 +3254,16 @@
         },
         {
             "name": "egulias/email-validator",
-            "version": "4.0.5",
+            "version": "4.0.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/egulias/EmailValidator.git",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102"
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/9bef884e12278a7b89b64adbfb9379c021d3c102",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102",
+                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
                 "shasum": ""
             },
             "require": {
@@ -3309,7 +3309,7 @@
             ],
             "support": {
                 "issues": "https://github.com/egulias/EmailValidator/issues",
-                "source": "https://github.com/egulias/EmailValidator/tree/4.0.5"
+                "source": "https://github.com/egulias/EmailValidator/tree/4.0.7"
             },
             "funding": [
                 {
@@ -3317,7 +3317,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-22T16:52:20+00:00"
+            "time": "2026-12-28T15:37:14+00:00",
+            "published-time": "2026-12-28T15:38:22+00:00"
         },
         {
             "name": "firebase/php-jwt",
@@ -4638,16 +4639,16 @@
         },
         {
             "name": "masterminds/html5",
-            "version": "2.12.0",
+            "version": "2.15.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Masterminds/html5-php.git",
-                "reference": "15e16663bd6f512352209d0e3a789c0a691c0d9b"
+                "reference": "22508b6c6e2c2755476053289eb98a7241717519"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/15e16663bd6f512352209d0e3a789c0a691c0d9b",
-                "reference": "15e16663bd6f512352209d0e3a789c0a691c0d9b",
+                "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/22508b6c6e2c2755476053289eb98a7241717519",
+                "reference": "22508b6c6e2c2755476053289eb98a7241717519",
                 "shasum": ""
             },
             "require": {
@@ -4700,9 +4701,10 @@
             ],
             "support": {
                 "issues": "https://github.com/Masterminds/html5-php/issues",
-                "source": "https://github.com/Masterminds/html5-php/tree/2.12.0"
+                "source": "https://github.com/Masterminds/html5-php/tree/2.15.1"
             },
-            "time": "2026-10-25T08:57:58+00:00"
+            "time": "2026-12-28T19:30:37+00:00",
+            "published-time": "2026-12-28T19:32:46+00:00"
         },
         {
             "name": "mck89/peast",
@@ -5629,16 +5631,16 @@
         },
         {
             "name": "phpmailer/phpmailer",
-            "version": "v7.5.0",
+            "version": "v7.5.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/PHPMailer/PHPMailer.git",
-                "reference": "1e4667f4341d9c084a5ab1f1cb8399f99f5a6741"
+                "reference": "c8ee071bde55287b3b2984331a55224597a15bde"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/PHPMailer/PHPMailer/zipball/1e4667f4341d9c084a5ab1f1cb8399f99f5a6741",
-                "reference": "1e4667f4341d9c084a5ab1f1cb8399f99f5a6741",
+                "url": "https://api.github.com/repos/PHPMailer/PHPMailer/zipball/c8ee071bde55287b3b2984331a55224597a15bde",
+                "reference": "c8ee071bde55287b3b2984331a55224597a15bde",
                 "shasum": ""
             },
             "require": {
@@ -5699,7 +5701,7 @@
             "description": "PHPMailer is a full-featured email creation and transfer class for PHP",
             "support": {
                 "issues": "https://github.com/PHPMailer/PHPMailer/issues",
-                "source": "https://github.com/PHPMailer/PHPMailer/tree/v7.5.0"
+                "source": "https://github.com/PHPMailer/PHPMailer/tree/v7.5.2"
             },
             "funding": [
                 {
@@ -5707,7 +5709,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-07T09:11:57+00:00"
+            "time": "2026-12-28T23:28:49+00:00",
+            "published-time": "2026-12-28T23:29:46+00:00"
         },
         {
             "name": "phpowermove/docblock",
@@ -5763,16 +5766,16 @@
         },
         {
             "name": "phpseclib/phpseclib",
-            "version": "3.0.59",
+            "version": "3.0.60",
             "source": {
                 "type": "git",
                 "url": "https://github.com/phpseclib/phpseclib.git",
-                "reference": "527959f6f26591d532c07cf1c426585ef7279fa9"
+                "reference": "569e9eb99acf2dc7240bfbabdae237ea8e60d5b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/527959f6f26591d532c07cf1c426585ef7279fa9",
-                "reference": "527959f6f26591d532c07cf1c426585ef7279fa9",
+                "url": "https://api.github.com/repos/phpseclib/phpseclib/zipball/569e9eb99acf2dc7240bfbabdae237ea8e60d5b5",
+                "reference": "569e9eb99acf2dc7240bfbabdae237ea8e60d5b5",
                 "shasum": ""
             },
             "require": {
@@ -5781,6 +5784,7 @@
                 "php": ">=5.6.1"
             },
             "require-dev": {
+                "brianium/paratest": "*",
                 "phpunit/phpunit": "*"
             },
             "suggest": {
@@ -5853,7 +5857,7 @@
             ],
             "support": {
                 "issues": "https://github.com/phpseclib/phpseclib/issues",
-                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.59"
+                "source": "https://github.com/phpseclib/phpseclib/tree/3.0.60"
             },
             "funding": [
                 {
@@ -5869,7 +5873,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-20T07:39:42+00:00"
+            "time": "2026-12-21T05:12:34+00:00",
+            "published-time": "2026-12-21T05:20:24+00:00"
         },
         {
             "name": "phpstan/phpdoc-parser",
@@ -16143,7 +16148,14 @@
             "time": "2026-12-09T11:00:09+00:00"
         }
     ],
-    "aliases": [],
+    "aliases": [
+        {
+            "package": "masterminds/html5",
+            "version": "2.15.1.0",
+            "alias": "2.12.0",
+            "alias_normalized": "2.12.0.0"
+        }
+    ],
     "minimum-stability": "stable",
     "stability-flags": {
         "drupal/domain": 10,
@@ -16153,5 +16165,5 @@
     "prefer-lowest": false,
     "platform": {},
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
