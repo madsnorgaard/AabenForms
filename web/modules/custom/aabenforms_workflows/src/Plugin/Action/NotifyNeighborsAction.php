@@ -57,7 +57,6 @@ class NotifyNeighborsAction extends AabenFormsActionBase {
     return [
       'address_field' => 'property_address',
       'radius_meters' => '50',
-      'notification_method' => 'email',
     ] + parent::defaultConfiguration();
   }
 

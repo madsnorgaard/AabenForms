@@ -151,7 +151,9 @@ class CosignInvitationActionTest extends UnitTestCase {
     $configFactory->method('get')->willReturn($settings);
     $this->action->setConfigFactory($configFactory);
 
-    $this->action->setFamilyLookup($this->createMock(FamilyRelationsLookupInterface::class));
+    $familyLookup = $this->createMock(FamilyRelationsLookupInterface::class);
+    $familyLookup->method('hasCustody')->willReturnCallback(static fn (string $adult, string $child): bool => $child === '1502181234');
+    $this->action->setFamilyLookup($familyLookup);
   }
 
   /**
@@ -179,6 +181,7 @@ class CosignInvitationActionTest extends UnitTestCase {
    */
   public function testCprRecipientGetsDigitalPost(): void {
     $this->action->testSubmission = $this->submission([
+      'child_cpr' => '1502181234',
       'parent2_cpr' => '0803755210',
       'parent2_email' => 'lars@example.dk',
       'child_name' => 'Emil',
@@ -242,6 +245,7 @@ class CosignInvitationActionTest extends UnitTestCase {
    */
   public function testFailedSendFallsBackToEmail(): void {
     $this->action->testSubmission = $this->submission([
+      'child_cpr' => '1502181234',
       'parent2_cpr' => '0803755210',
       'parent2_email' => 'lars@example.dk',
     ]);

@@ -193,7 +193,7 @@ class AuditLogAction extends AabenFormsActionBase {
       else {
         $this->auditLogger->log(
           $eventType,
-          $cpr ?? 'system',
+          $cpr ?: 'system',
           $message,
           $status,
           array_merge(['action_id' => $this->getPluginId()], $additionalData)
